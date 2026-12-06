@@ -1,0 +1,464 @@
+<Window x:Class="AgvSimulator.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:AgvSimulator.App.Controls"
+        Title="Akıllı Depo Robotu (AGV) Rota ve Sipariş Yükleme Simülatörü — BMT317"
+        Width="1380" Height="860" MinWidth="1120" MinHeight="720"
+        WindowStartupLocation="CenterScreen"
+        Background="#0F172A"
+        Foreground="#F8FAFC"
+        FontFamily="Segoe UI">
+
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Üst Başlık Barı -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10" Padding="14,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Akıllı Depo Robotu (AGV) Rota ve Sipariş Yükleme Simülatörü"
+                               FontSize="18" FontWeight="Bold" Foreground="#F8FAFC"/>
+                    <TextBlock Text="BMT317 Algoritmalar Dönem Projesi | Dijkstra vs. A* Search • 0/1 Knapsack DP vs. Greedy FFD • Merge Sort"
+                               FontSize="12" Foreground="#94A3B8" Margin="0,2,0,0"/>
+                </StackPanel>
+                <Border Grid.Column="1" Background="#0F172A" BorderBrush="#38BDF8" BorderThickness="1"
+                        CornerRadius="14" Padding="14,6" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding StatusBadge}" FontWeight="SemiBold" Foreground="#38BDF8" FontSize="12.5"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Ana 3 Sekme -->
+        <TabControl Grid.Row="1" Background="#0F172A" BorderBrush="#334155" BorderThickness="1">
+            <TabControl.Resources>
+                <Style TargetType="TabItem">
+                    <Setter Property="Foreground" Value="#CBD5E1"/>
+                    <Setter Property="Background" Value="#1E293B"/>
+                    <Setter Property="Padding" Value="16,8"/>
+                    <Setter Property="FontSize" Value="13"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="TabItem">
+                                <Border x:Name="Bd" Background="#1E293B" BorderBrush="#334155" BorderThickness="1,1,1,0"
+                                        CornerRadius="6,6,0,0" Margin="0,0,4,0" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter ContentSource="Header"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#0284C7"/>
+                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </TabControl.Resources>
+
+            <!-- SEKME 1: 2D DEPO IZGARASI & ROTA SİMÜLATÖRÜ -->
+            <TabItem Header="1. 2D Depo Izgarası ve AGV Rota Simülatörü">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="265"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="315"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Sol Kontrol Paneli -->
+                    <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,10,0">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock Text="Depo Haritası ve Araçlar" FontSize="14" FontWeight="Bold" Margin="0,0,0,8"/>
+
+                                <TextBlock Text="Harita Şablonu" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                                <ComboBox ItemsSource="{Binding MapTemplates}" SelectedIndex="{Binding SelectedMapIndex}" Margin="0,0,0,8"/>
+
+                                <Button Content="Rastgele Depo Haritası Üret" Style="{StaticResource SecondaryButtonStyle}"
+                                        Click="OnGenerateRandomMapClick" Margin="0,0,0,12"/>
+
+                                <TextBlock Text="Harita Çizim Fırçası (Sol Tık)" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                                <ComboBox ItemsSource="{Binding BrushTools}" SelectedIndex="{Binding SelectedBrushIndex}" Margin="0,0,0,4"/>
+                                <TextBlock Text="İpucu: Sağ tık hücreyi normal koridora çevirir." FontSize="10.5" Foreground="#64748B" Margin="0,0,0,12"/>
+
+                                <TextBlock FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4">
+                                    <Run Text="Animasyon Hızı: "/>
+                                    <Run Text="{Binding AnimationSpeed}" FontWeight="Bold" Foreground="#38BDF8"/>
+                                    <Run Text=" / 10 (10 = Anında)"/>
+                                </TextBlock>
+                                <Slider Minimum="1" Maximum="10" Value="{Binding AnimationSpeed}" TickFrequency="1"
+                                        IsSnapToTickEnabled="True" Margin="0,0,0,14"/>
+
+                                <TextBlock Text="Rota Algoritmaları" FontSize="14" FontWeight="Bold" Margin="0,0,0,8"/>
+
+                                <Button Content="Dijkstra Çalıştır (Animasyon)" Style="{StaticResource PrimaryButtonStyle}"
+                                        Click="OnRunDijkstraClick" Margin="0,0,0,7"/>
+                                <Button Content="A* Search Çalıştır (Animasyon)" Style="{StaticResource AccentPurpleButtonStyle}"
+                                        Click="OnRunAStarClick" Margin="0,0,0,7"/>
+                                <Button Content="Dijkstra vs. A* Yan Yana Kıyasla" Style="{StaticResource AccentGreenButtonStyle}"
+                                        Click="OnComparePathfindingClick" Margin="0,0,0,7"/>
+                                <Button Content="Tam AGV Görevi (Sırala → Yükle → Topla)" Style="{StaticResource AccentOrangeButtonStyle}"
+                                        Click="OnRunFullMissionClick" Margin="0,0,0,10"/>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="8"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0" Content="{Binding PauseButtonText}" Style="{StaticResource SecondaryButtonStyle}"
+                                            Click="OnTogglePauseClick"/>
+                                    <Button Grid.Column="2" Content="Temizle" Style="{StaticResource SecondaryButtonStyle}"
+                                            Click="OnResetVisualClick"/>
+                                </Grid>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+
+                    <!-- Orta 2D Izgara Tuvali -->
+                    <Grid Grid.Column="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Renk Lejantı -->
+                        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="10,7" Margin="0,0,0,8">
+                            <WrapPanel Orientation="Horizontal">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                    <Border Width="12" Height="12" Background="#10B981" CornerRadius="2" Margin="0,0,5,0"/>
+                                    <TextBlock Text="Şarj (S)" FontSize="11"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                    <Border Width="12" Height="12" Background="#EF4444" CornerRadius="2" Margin="0,0,5,0"/>
+                                    <TextBlock Text="Teslimat (G)" FontSize="11"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                    <Border Width="12" Height="12" Background="#1E3A8A" BorderBrush="#60A5FA" BorderThickness="1" CornerRadius="2" Margin="0,0,5,0"/>
+                                    <TextBlock Text="Raf" FontSize="11"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                    <Border Width="12" Height="12" Background="#334155" CornerRadius="2" Margin="0,0,5,0"/>
+                                    <TextBlock Text="Engel" FontSize="11"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                    <Border Width="12" Height="12" Background="#713F12" CornerRadius="2" Margin="0,0,5,0"/>
+                                    <TextBlock Text="Dar (2x)" FontSize="11"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                    <Border Width="12" Height="12" Background="#7C2D12" CornerRadius="2" Margin="0,0,5,0"/>
+                                    <TextBlock Text="Yoğun (4x)" FontSize="11"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                    <Border Width="12" Height="12" Background="#38BDF8" CornerRadius="2" Margin="0,0,5,0"/>
+                                    <TextBlock Text="Dijkstra Tarama" FontSize="11"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                    <Border Width="12" Height="12" Background="#C084FC" CornerRadius="2" Margin="0,0,5,0"/>
+                                    <TextBlock Text="A* Tarama" FontSize="11"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="12" Height="12" Background="#22C55E" CornerRadius="2" Margin="0,0,5,0"/>
+                                    <TextBlock Text="Optimal Rota" FontSize="11"/>
+                                </StackPanel>
+                            </WrapPanel>
+                        </Border>
+
+                        <!-- Tuval -->
+                        <Border Grid.Row="1" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Background="#0F172A">
+                            <controls:WarehouseGridCanvas x:Name="GridCanvas"/>
+                        </Border>
+
+                        <!-- Alt Durum Çubuğu -->
+                        <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="10,7" Margin="0,8,0,0">
+                            <TextBlock Text="{Binding RouteStatusText}" FontSize="12" Foreground="#CBD5E1"/>
+                        </Border>
+                    </Grid>
+
+                    <!-- Sağ Metrik & Sepet Paneli -->
+                    <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Margin="10,0,0,0">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock Text="Rota Kıyaslama Metrikleri" FontSize="14" FontWeight="Bold" Margin="0,0,0,8"/>
+
+                                <!-- Dijkstra Kartı -->
+                                <Border Background="#162032" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="Dijkstra (Ağırlıklı Graf)" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,4"/>
+                                        <TextBlock FontSize="12"><Run Text="Toplam Maliyet: " Foreground="#94A3B8"/><Run Text="{Binding DijkstraCostText}" FontWeight="SemiBold"/></TextBlock>
+                                        <TextBlock FontSize="12"><Run Text="Adım Sayısı: " Foreground="#94A3B8"/><Run Text="{Binding DijkstraStepsText}" FontWeight="SemiBold"/></TextBlock>
+                                        <TextBlock FontSize="12"><Run Text="Taranan Kare: " Foreground="#94A3B8"/><Run Text="{Binding DijkstraVisitedText}" FontWeight="Bold" Foreground="#38BDF8"/></TextBlock>
+                                        <TextBlock FontSize="12"><Run Text="Süre: " Foreground="#94A3B8"/><Run Text="{Binding DijkstraTimeText}" FontWeight="SemiBold"/></TextBlock>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- A* Search Kartı -->
+                                <Border Background="#162032" BorderBrush="#C084FC" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="A* Search (Manhattan Sezgisel)" FontWeight="Bold" Foreground="#C084FC" Margin="0,0,0,4"/>
+                                        <TextBlock FontSize="12"><Run Text="Toplam Maliyet: " Foreground="#94A3B8"/><Run Text="{Binding AStarCostText}" FontWeight="SemiBold"/></TextBlock>
+                                        <TextBlock FontSize="12"><Run Text="Adım Sayısı: " Foreground="#94A3B8"/><Run Text="{Binding AStarStepsText}" FontWeight="SemiBold"/></TextBlock>
+                                        <TextBlock FontSize="12"><Run Text="Taranan Kare: " Foreground="#94A3B8"/><Run Text="{Binding AStarVisitedText}" FontWeight="Bold" Foreground="#C084FC"/></TextBlock>
+                                        <TextBlock FontSize="12"><Run Text="Süre: " Foreground="#94A3B8"/><Run Text="{Binding AStarTimeText}" FontWeight="SemiBold"/></TextBlock>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Özet Banner -->
+                                <Border Background="#064E3B" BorderBrush="#10B981" BorderThickness="1" CornerRadius="6" Padding="9" Margin="0,0,0,12">
+                                    <TextBlock Text="{Binding ComparisonBannerText}" TextWrapping="Wrap" FontSize="11.5" FontWeight="SemiBold" Foreground="#A7F3D0"/>
+                                </Border>
+
+                                <TextBlock Text="Aktif AGV Sepetindeki Ürünler" FontSize="13.5" FontWeight="Bold" Margin="0,0,0,6"/>
+                                <TextBlock Text="(Tam AGV Görevi başlatıldığında 0/1 Knapsack DP ile seçilen en öncelikli ürünler)"
+                                           TextWrapping="Wrap" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,6"/>
+                                <ListBox ItemsSource="{Binding ActiveBasketSummaryItems}" Background="#0F172A"
+                                         Foreground="#E2E8F0" BorderBrush="#334155" MinHeight="180" MaxHeight="260" FontSize="11.5"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- SEKME 2: SİPARİŞ SIRALAMA & SEPET YÜKLEME -->
+            <TabItem Header="2. Sipariş Sıralama (Merge Sort) ve Sepet Yükleme (DP vs. Greedy)">
+                <Grid Margin="10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Üst Kontrol Barı -->
+                    <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8"
+                            IsEnabled="{Binding CanStartBenchmark}">
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,4">
+                                <TextBlock Text="Sipariş Sayısı:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#94A3B8"/>
+                                <ComboBox ItemsSource="{Binding OrderCountOptions}" SelectedItem="{Binding SelectedOrderCount}" Width="75"/>
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,4">
+                                <TextBlock Text="Kısıt Türü:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#94A3B8"/>
+                                <ComboBox ItemsSource="{Binding CapacityModeNames}" SelectedIndex="{Binding SelectedCapacityModeIndex}" Width="165"/>
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,4">
+                                <TextBlock VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#94A3B8">
+                                    <Run Text="Sepet Kapasitesi: "/>
+                                    <Run Text="{Binding BasketCapacity}" FontWeight="Bold" Foreground="#38BDF8"/>
+                                </TextBlock>
+                                <Slider Minimum="50" Maximum="400" Value="{Binding BasketCapacity}" Width="130"
+                                        TickFrequency="10" IsSnapToTickEnabled="True" VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <Button Content="Yeni Sipariş Üret" Style="{StaticResource SecondaryButtonStyle}"
+                                    Click="OnGenerateOrdersClick" Margin="0,0,8,4"/>
+                            <Button Content="Açgözlü Tuzağı Yükle" Style="{StaticResource AccentOrangeButtonStyle}"
+                                    Click="OnLoadGreedyTrapClick" Margin="0,0,8,4"/>
+                            <Button Content="Merge Sort ile Sırala" Style="{StaticResource PrimaryButtonStyle}"
+                                    Click="OnSortOrdersClick" Margin="0,0,8,4"/>
+                            <Button Content="Knapsack DP vs. Greedy FFD Kıyasla" Style="{StaticResource AccentGreenButtonStyle}"
+                                    Click="OnComparePackingClick" Margin="0,0,0,4"/>
+                        </WrapPanel>
+                    </Border>
+
+                    <!-- Merge Sort Bilgi Şeridi -->
+                    <Border Grid.Row="1" Background="#162032" BorderBrush="#38BDF8" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,8">
+                        <TextBlock Text="{Binding MergeSortSummaryText}" FontSize="12.5" FontWeight="SemiBold" Foreground="#BAE6FD"/>
+                    </Border>
+
+                    <!-- Alt İki Kolon: Sol Sipariş Tablosu / Sağ Kıyaslama Kartları -->
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.4*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <DataGrid Grid.Column="0" Style="{StaticResource DarkDataGridStyle}" ItemsSource="{Binding OrderRows}" Margin="0,0,10,0">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Kod" Binding="{Binding Code}" Width="88"/>
+                                <DataGridTextColumn Header="Ürün Adı" Binding="{Binding ProductName}" Width="165"/>
+                                <DataGridTextColumn Header="Teslim (dk)" Binding="{Binding DeadlineMinutes}" Width="80"/>
+                                <DataGridTextColumn Header="Öncelik" Binding="{Binding PriorityScore}" Width="65"/>
+                                <DataGridTextColumn Header="Ağırlık (kg)" Binding="{Binding WeightKg}" Width="82"/>
+                                <DataGridTextColumn Header="Hacim (desi)" Binding="{Binding VolumeDesi}" Width="86"/>
+                                <DataGridTextColumn Header="Raf" Binding="{Binding ShelfText}" Width="68"/>
+                                <DataGridTextColumn Header="DP (Optimal)" Binding="{Binding DpSelectedText}" Width="85"/>
+                                <DataGridTextColumn Header="Greedy Yoğ." Binding="{Binding GreedyDensityText}" Width="85"/>
+                                <DataGridTextColumn Header="FFD Kutu" Binding="{Binding FfdBinText}" Width="75"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Sepet / Kutu Yükleme Kıyaslaması" FontSize="14.5" FontWeight="Bold" Margin="0,0,0,8"/>
+
+                                    <!-- 0/1 Knapsack DP -->
+                                    <Border Background="#162032" BorderBrush="#10B981" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <TextBlock Text="0/1 Knapsack (Dinamik Programlama) — Kesin Optimal" FontWeight="Bold" Foreground="#10B981" Margin="0,0,0,4"/>
+                                            <TextBlock Text="{Binding DpResultSummary}" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,6"/>
+                                            <ProgressBar Height="8" Minimum="0" Maximum="100" Value="{Binding DpFillPercent}" Foreground="#10B981" Background="#0F172A"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Greedy Density -->
+                                    <Border Background="#162032" BorderBrush="#FACC15" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,8">
+                                        <StackPanel>
+                                            <TextBlock Text="Greedy (Öncelik / Yük Oranı) — Tek Sepet Sezgisel" FontWeight="Bold" Foreground="#FACC15" Margin="0,0,0,4"/>
+                                            <TextBlock Text="{Binding GreedyDensitySummary}" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,6"/>
+                                            <ProgressBar Height="8" Minimum="0" Maximum="100" Value="{Binding GreedyDensityFillPercent}" Foreground="#FACC15" Background="#0F172A"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Greedy FFD Bin Packing -->
+                                    <Border Background="#162032" BorderBrush="#F97316" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,10">
+                                        <StackPanel>
+                                            <TextBlock Text="Greedy Bin Packing (First-Fit Decreasing)" FontWeight="Bold" Foreground="#F97316" Margin="0,0,0,4"/>
+                                            <TextBlock Text="{Binding GreedyFfdSummary}" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,6"/>
+                                            <ProgressBar Height="8" Minimum="0" Maximum="100" Value="{Binding GreedyFfdFillPercent}" Foreground="#F97316" Background="#0F172A"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <TextBlock Text="FFD Çoklu Sefer Kutuları (Bin Packing)" FontSize="13" FontWeight="Bold" Margin="0,0,0,6"/>
+                                    <ItemsControl ItemsSource="{Binding FfdBinRows}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="#0F172A" BorderBrush="#334155" BorderThickness="1" CornerRadius="5" Padding="8,6" Margin="0,0,0,5">
+                                                    <StackPanel>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Grid.Column="0" Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" Foreground="#F97316" Margin="0,0,8,0"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Detail}" TextAlignment="Right" TextTrimming="CharacterEllipsis" FontSize="11.5" Foreground="#CBD5E1"/>
+                                                        </Grid>
+                                                        <ProgressBar Height="5" Margin="0,4,0,0" Minimum="0" Maximum="100" Value="{Binding FillPercent}" Foreground="#38BDF8" Background="#1E293B"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- SEKME 3: PERFORMANS ANALİZİ VE BİG-O LABORATUVARI -->
+            <TabItem Header="3. Performans Analizi (100 – 50.000) ve Big-O Karmaşıklık">
+                <Grid Margin="10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="290"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Kontrol Çubuğu -->
+                    <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                <Button Content="5 Ölçekli Tam Performans Deneyini Başlat (100 – 50.000)"
+                                        Style="{StaticResource AccentGreenButtonStyle}"
+                                        IsEnabled="{Binding CanStartBenchmark}"
+                                        Click="OnStartBenchmarkClick" Margin="0,0,8,0"/>
+                                <Button Content="İptal" Style="{StaticResource SecondaryButtonStyle}"
+                                        IsEnabled="{Binding IsBenchmarkRunning}"
+                                        Click="OnCancelBenchmarkClick" Margin="0,0,8,0"/>
+                                <Button Content="CSV Dışa Aktar" Style="{StaticResource PrimaryButtonStyle}"
+                                        IsEnabled="{Binding HasBenchmarkReport}"
+                                        Click="OnExportCsvClick"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Margin="14,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding BenchmarkStatusText}" FontSize="12" Foreground="#CBD5E1" Margin="0,0,0,4"/>
+                                <ProgressBar Height="8" Minimum="0" Maximum="100" Value="{Binding BenchmarkProgressValue}"
+                                             Foreground="#38BDF8" Background="#0F172A"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Grafik:" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#94A3B8"/>
+                                <ComboBox ItemsSource="{Binding ChartModeOptions}" SelectedIndex="{Binding SelectedChartModeIndex}" Width="260"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Grafik Alanı -->
+                    <Border Grid.Row="1" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Background="#0F172A" Margin="0,0,0,8">
+                        <controls:PerformanceChartCanvas x:Name="ChartCanvas"/>
+                    </Border>
+
+                    <!-- Alt Tablolar: Deney Sonuçları & Big-O Özeti -->
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.35*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,8,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Ölçeklere Göre Deneysel Ölçüm Tablosu (100 – 50.000)" FontWeight="Bold" FontSize="13.5" Margin="0,0,0,6"/>
+                                <DataGrid Grid.Row="1" Style="{StaticResource DarkDataGridStyle}" ItemsSource="{Binding BenchmarkRows}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Ölçek (N)" Binding="{Binding ScaleN, StringFormat=N0}" Width="75"/>
+                                        <DataGridTextColumn Header="Izgara" Binding="{Binding GridCellCount, StringFormat=N0}" Width="65"/>
+                                        <DataGridTextColumn Header="Merge (ms)" Binding="{Binding MergeSortMs}" Width="76"/>
+                                        <DataGridTextColumn Header="DP (ms)" Binding="{Binding KnapsackDpMs}" Width="68"/>
+                                        <DataGridTextColumn Header="Greedy %Kayıp" Binding="{Binding GreedyDensityGapPercent}" Width="92"/>
+                                        <DataGridTextColumn Header="FFD Kutu" Binding="{Binding GreedyFfdTotalBins}" Width="68"/>
+                                        <DataGridTextColumn Header="Dijkstra Kare" Binding="{Binding DijkstraVisitedNodes, StringFormat=N0}" Width="88"/>
+                                        <DataGridTextColumn Header="A* Kare" Binding="{Binding AStarVisitedNodes, StringFormat=N0}" Width="78"/>
+                                        <DataGridTextColumn Header="A* Tasarruf %" Binding="{Binding AStarNodeReductionPercent}" Width="88"/>
+                                        <DataGridTextColumn Header="Dijkstra ms" Binding="{Binding DijkstraMs}" Width="75"/>
+                                        <DataGridTextColumn Header="A* ms" Binding="{Binding AStarMs}" Width="68"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Grid>
+                        </Border>
+
+                        <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Teorik Big-O Zaman ve Bellek Karmaşıklığı Özeti" FontWeight="Bold" FontSize="13.5" Margin="0,0,0,6"/>
+                                <DataGrid Grid.Row="1" Style="{StaticResource DarkDataGridStyle}" ItemsSource="{Binding ComplexityRows}">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Algoritma" Binding="{Binding Algorithm}" Width="125"/>
+                                        <DataGridTextColumn Header="Yaklaşım" Binding="{Binding Paradigm}" Width="110"/>
+                                        <DataGridTextColumn Header="Ortalama" Binding="{Binding AverageTime}" Width="95"/>
+                                        <DataGridTextColumn Header="En Kötü" Binding="{Binding WorstTime}" Width="95"/>
+                                        <DataGridTextColumn Header="Bellek" Binding="{Binding SpaceComplexity}" Width="80"/>
+                                        <DataGridTextColumn Header="Açıklama" Binding="{Binding Notes}" Width="240"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</Window>

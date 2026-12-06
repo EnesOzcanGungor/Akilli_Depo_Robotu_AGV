@@ -1,0 +1,10 @@
+* text=auto
+*.sln text eol=crlf
+*.csproj text eol=lf
+*.cs text diff=csharp eol=lf
+*.xaml text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.png binary
+*.jpg binary
+*.ico binary

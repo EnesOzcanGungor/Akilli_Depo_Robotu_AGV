@@ -1,0 +1,456 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using AgvSimulator.Core.Models;
+
+namespace AgvSimulator.App.Controls;
+
+/// <summary>
+/// 2D depo ızgarasını, ağırlıklı koridorları, Dijkstra/A* tarama dalgalarını,
+/// hedef rafları, en kısa rotayı ve hareketli AGV robotunu yüksek performansla çizen özel tuval.
+/// Statik depo zemini DrawingGroup içinde önbelleklenerek 60 FPS animasyonlarda sıfır gereksiz tahsis yapılır.
+/// </summary>
+public sealed class WarehouseGridCanvas : FrameworkElement
+{
+    private static readonly SolidColorBrush BgBrush = Freeze(Color.FromRgb(15, 23, 42));
+    private static readonly SolidColorBrush EmptyCellBrush = Freeze(Color.FromRgb(30, 41, 59));
+    private static readonly SolidColorBrush ObstacleBrush = Freeze(Color.FromRgb(51, 65, 85));
+    private static readonly SolidColorBrush ObstacleInnerBrush = Freeze(Color.FromRgb(71, 85, 105));
+    private static readonly SolidColorBrush ShelfBrush = Freeze(Color.FromRgb(30, 58, 138));
+    private static readonly SolidColorBrush ShelfAccentBrush = Freeze(Color.FromRgb(96, 165, 250));
+    private static readonly SolidColorBrush SlowZoneBrush = Freeze(Color.FromRgb(113, 63, 18));
+    private static readonly SolidColorBrush CongestedZoneBrush = Freeze(Color.FromRgb(124, 45, 18));
+    private static readonly SolidColorBrush StartBrush = Freeze(Color.FromRgb(16, 185, 129));
+    private static readonly SolidColorBrush GoalBrush = Freeze(Color.FromRgb(239, 68, 68));
+
+    private static readonly SolidColorBrush DijkstraVisitBrush = Freeze(Color.FromArgb(110, 56, 189, 248));
+    private static readonly SolidColorBrush AStarVisitBrush = Freeze(Color.FromArgb(130, 192, 132, 252));
+    private static readonly SolidColorBrush PathLineBrush = Freeze(Color.FromRgb(34, 197, 94));
+    private static readonly SolidColorBrush SecondaryPathLineBrush = Freeze(Color.FromArgb(180, 56, 189, 248));
+    private static readonly SolidColorBrush TargetShelfRingBrush = Freeze(Color.FromRgb(250, 204, 21));
+    private static readonly SolidColorBrush RobotBodyBrush = Freeze(Color.FromRgb(249, 115, 22));
+    private static readonly SolidColorBrush RobotCoreBrush = Freeze(Color.FromRgb(255, 255, 255));
+    private static readonly SolidColorBrush TextLightBrush = Freeze(Color.FromRgb(248, 250, 252));
+    private static readonly SolidColorBrush TextWarmBrush = Freeze(Color.FromRgb(253, 224, 71));
+
+    private static readonly Pen GridLinePen = FreezePen(Color.FromRgb(22, 30, 46), 1.0);
+    private static readonly Pen ShelfAccentPen = new Pen(ShelfAccentBrush, 1.2).FrozenCopy();
+    private static readonly Pen TargetShelfPen = FreezePen(Color.FromRgb(250, 204, 21), 2.2);
+    private static readonly Pen RobotRingPen = FreezePen(Color.FromArgb(170, 251, 146, 60), 2.0);
+
+    private static readonly Typeface UiTypeface = new("Segoe UI");
+    private static readonly Typeface UiBoldTypeface = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+
+    private DrawingGroup? _staticGridCache;
+    private WarehouseGrid? _cachedGrid;
+    private int _cachedGridVersion = -1;
+    private double _cachedWidth = -1;
+    private double _cachedHeight = -1;
+    private double _cachedDpi = -1;
+
+    private double _cachedPenCellSize = -1;
+    private Pen? _cachedPrimaryPathPen;
+    private Pen? _cachedSecondaryPathPen;
+
+    private bool _isPainting;
+    private bool _isRightErase;
+    private GridCoordinate? _lastPaintedCell;
+
+    public WarehouseGrid? Grid { get; private set; }
+    public PathResult? PrimaryResult { get; private set; }
+    public PathResult? SecondaryResult { get; private set; }
+    public bool PrimaryIsAStar { get; private set; }
+    public int PrimaryVisitedCount { get; private set; }
+    public int PrimaryPathCount { get; private set; }
+    public int SecondaryVisitedCount { get; private set; }
+    public int SecondaryPathCount { get; private set; }
+    public GridCoordinate? CurrentRobotPosition { get; private set; }
+    public IReadOnlyList<GridCoordinate> TargetShelves { get; private set; } = [];
+
+    public event Action<GridCoordinate, bool>? CellInteracted;
+
+    public WarehouseGridCanvas()
+    {
+        ClipToBounds = true;
+        Cursor = Cursors.Hand;
+    }
+
+    public void UpdateScene(
+        WarehouseGrid? grid,
+        PathResult? primaryResult,
+        bool primaryIsAStar,
+        int primaryVisitedCount,
+        int primaryPathCount,
+        PathResult? secondaryResult = null,
+        int secondaryVisitedCount = 0,
+        int secondaryPathCount = 0,
+        GridCoordinate? robotPosition = null,
+        IReadOnlyList<GridCoordinate>? targetShelves = null)
+    {
+        Grid = grid;
+        PrimaryResult = primaryResult;
+        PrimaryIsAStar = primaryIsAStar;
+        PrimaryVisitedCount = primaryVisitedCount;
+        PrimaryPathCount = primaryPathCount;
+        SecondaryResult = secondaryResult;
+        SecondaryVisitedCount = secondaryVisitedCount;
+        SecondaryPathCount = secondaryPathCount;
+        CurrentRobotPosition = robotPosition;
+        TargetShelves = targetShelves ?? [];
+        InvalidateVisual();
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        _isPainting = true;
+        _isRightErase = false;
+        _lastPaintedCell = null;
+        CaptureMouse();
+        TryEmitCellAt(e.GetPosition(this), isErase: false);
+    }
+
+    protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseRightButtonDown(e);
+        _isPainting = true;
+        _isRightErase = true;
+        _lastPaintedCell = null;
+        CaptureMouse();
+        TryEmitCellAt(e.GetPosition(this), isErase: true);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (_isPainting)
+        {
+            TryEmitCellAt(e.GetPosition(this), isErase: _isRightErase);
+        }
+    }
+
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (_isPainting)
+        {
+            _isPainting = false;
+            _lastPaintedCell = null;
+            ReleaseMouseCapture();
+        }
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        _isPainting = false;
+        _lastPaintedCell = null;
+    }
+
+    private void TryEmitCellAt(Point point, bool isErase)
+    {
+        if (Grid is null || ActualWidth <= 0 || ActualHeight <= 0)
+        {
+            return;
+        }
+
+        (double offsetX, double offsetY, double cellSize) = ComputeLayout(Grid);
+        int col = (int)Math.Floor((point.X - offsetX) / cellSize);
+        int row = (int)Math.Floor((point.Y - offsetY) / cellSize);
+
+        var coord = new GridCoordinate(row, col);
+        if (!Grid.InBounds(coord) || _lastPaintedCell == coord)
+        {
+            return;
+        }
+
+        _lastPaintedCell = coord;
+        CellInteracted?.Invoke(coord, isErase);
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        base.OnRender(dc);
+        dc.DrawRectangle(BgBrush, null, new Rect(0, 0, ActualWidth, ActualHeight));
+
+        if (Grid is null || ActualWidth <= 4 || ActualHeight <= 4)
+        {
+            return;
+        }
+
+        (double offsetX, double offsetY, double cellSize) = ComputeLayout(Grid);
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+
+        // 1. Statik zemin katmanını önbellekten çiz
+        EnsureStaticCache(Grid, offsetX, offsetY, cellSize, dpi);
+        if (_staticGridCache is not null)
+        {
+            dc.DrawDrawing(_staticGridCache);
+        }
+
+        // 2. Kıyaslama ikincil ziyaret edilen düğümler (Dijkstra arka katman)
+        if (SecondaryResult is not null && SecondaryVisitedCount > 0)
+        {
+            int limit = Math.Min(SecondaryVisitedCount, SecondaryResult.VisitedOrder.Count);
+            double size = Math.Max(1, cellSize - 2);
+            for (int i = 0; i < limit; i++)
+            {
+                GridCoordinate coord = SecondaryResult.VisitedOrder[i];
+                if (IsEndpoint(coord)) continue;
+                dc.DrawRectangle(DijkstraVisitBrush, null,
+                    new Rect(offsetX + coord.Col * cellSize + 1, offsetY + coord.Row * cellSize + 1, size, size));
+            }
+        }
+
+        // 3. Birincil ziyaret edilen düğümler
+        if (PrimaryResult is not null && PrimaryVisitedCount > 0)
+        {
+            Brush visitBrush = PrimaryIsAStar ? AStarVisitBrush : DijkstraVisitBrush;
+            int limit = Math.Min(PrimaryVisitedCount, PrimaryResult.VisitedOrder.Count);
+            double inset = SecondaryResult is not null ? cellSize * 0.18 : 1.0;
+            double size = Math.Max(1, cellSize - inset * 2);
+            for (int i = 0; i < limit; i++)
+            {
+                GridCoordinate coord = PrimaryResult.VisitedOrder[i];
+                if (IsEndpoint(coord)) continue;
+                dc.DrawRectangle(visitBrush, null,
+                    new Rect(offsetX + coord.Col * cellSize + inset, offsetY + coord.Row * cellSize + inset, size, size));
+            }
+        }
+
+        // 4. Hedef raflar (tam turda uğranacak ürünler)
+        for (int i = 0; i < TargetShelves.Count; i++)
+        {
+            GridCoordinate shelf = TargetShelves[i];
+            var rect = new Rect(offsetX + shelf.Col * cellSize + 1.5, offsetY + shelf.Row * cellSize + 1.5,
+                Math.Max(2, cellSize - 3), Math.Max(2, cellSize - 3));
+            dc.DrawRectangle(null, TargetShelfPen, rect);
+
+            if (cellSize >= 14)
+            {
+                DrawCenteredLabel(dc, (i + 1).ToString(CultureInfo.InvariantCulture), rect,
+                    Math.Max(8, cellSize * 0.42), TargetShelfRingBrush, dpi, bold: true);
+            }
+        }
+
+        EnsurePathPens(cellSize);
+
+        // 5. İkincil rota çizgisi (kıyaslama modunda)
+        if (SecondaryResult is not null && SecondaryPathCount > 1 && _cachedSecondaryPathPen is not null)
+        {
+            DrawPathPolyline(dc, SecondaryResult.Path, SecondaryPathCount, offsetX, offsetY, cellSize, _cachedSecondaryPathPen);
+        }
+
+        // 6. Birincil en kısa yol çizgisi
+        if (PrimaryResult is not null && PrimaryPathCount > 1 && _cachedPrimaryPathPen is not null)
+        {
+            DrawPathPolyline(dc, PrimaryResult.Path, PrimaryPathCount, offsetX, offsetY, cellSize, _cachedPrimaryPathPen);
+        }
+
+        // 7. Hareketli AGV Robotu
+        if (CurrentRobotPosition is GridCoordinate robot)
+        {
+            var center = new Point(
+                offsetX + (robot.Col + 0.5) * cellSize,
+                offsetY + (robot.Row + 0.5) * cellSize);
+            double radius = Math.Max(4.0, cellSize * 0.38);
+            dc.DrawEllipse(null, RobotRingPen, center, radius * 1.28, radius * 1.28);
+            dc.DrawEllipse(RobotBodyBrush, null, center, radius, radius);
+            dc.DrawEllipse(RobotCoreBrush, null, center, radius * 0.36, radius * 0.36);
+        }
+    }
+
+    private void EnsureStaticCache(WarehouseGrid grid, double offsetX, double offsetY, double cellSize, double dpi)
+    {
+        if (_staticGridCache is not null
+            && ReferenceEquals(_cachedGrid, grid)
+            && _cachedGridVersion == grid.Version
+            && Math.Abs(_cachedWidth - ActualWidth) < 0.01
+            && Math.Abs(_cachedHeight - ActualHeight) < 0.01
+            && Math.Abs(_cachedDpi - dpi) < 0.01)
+        {
+            return;
+        }
+
+        var dg = new DrawingGroup();
+        using (DrawingContext gdc = dg.Open())
+        {
+            for (int r = 0; r < grid.Rows; r++)
+            {
+                double y = offsetY + r * cellSize;
+                for (int c = 0; c < grid.Cols; c++)
+                {
+                    double x = offsetX + c * cellSize;
+                    var rect = new Rect(x, y, cellSize, cellSize);
+                    CellType cell = grid.Cells[r, c];
+
+                    Brush fill = cell switch
+                    {
+                        CellType.Obstacle => ObstacleBrush,
+                        CellType.Shelf => ShelfBrush,
+                        CellType.SlowZone2x => SlowZoneBrush,
+                        CellType.CongestedZone4x => CongestedZoneBrush,
+                        CellType.ChargingStation => StartBrush,
+                        CellType.DropOffZone => GoalBrush,
+                        _ => EmptyCellBrush
+                    };
+
+                    gdc.DrawRectangle(fill, GridLinePen, rect);
+
+                    if (cell == CellType.Obstacle && cellSize >= 10)
+                    {
+                        double pad = cellSize * 0.22;
+                        gdc.DrawRectangle(ObstacleInnerBrush, null,
+                            new Rect(x + pad, y + pad, cellSize - pad * 2, cellSize - pad * 2));
+                    }
+                    else if (cell == CellType.Shelf && cellSize >= 10)
+                    {
+                        double pad = cellSize * 0.16;
+                        gdc.DrawRectangle(null, ShelfAccentPen,
+                            new Rect(x + pad, y + pad, cellSize - pad * 2, cellSize - pad * 2));
+                    }
+                    else if ((cell == CellType.SlowZone2x || cell == CellType.CongestedZone4x) && cellSize >= 15)
+                    {
+                        string tag = cell == CellType.SlowZone2x ? "2x" : "4x";
+                        DrawCenteredLabel(gdc, tag, rect, Math.Max(8, cellSize * 0.36), TextWarmBrush, dpi, bold: false);
+                    }
+                    else if ((cell == CellType.ChargingStation || cell == CellType.DropOffZone) && cellSize >= 12)
+                    {
+                        string marker = cell == CellType.ChargingStation ? "S" : "G";
+                        DrawCenteredLabel(gdc, marker, rect, Math.Max(9, cellSize * 0.48), TextLightBrush, dpi, bold: true);
+                    }
+                }
+            }
+        }
+        dg.Freeze();
+
+        _staticGridCache = dg;
+        _cachedGrid = grid;
+        _cachedGridVersion = grid.Version;
+        _cachedWidth = ActualWidth;
+        _cachedHeight = ActualHeight;
+        _cachedDpi = dpi;
+    }
+
+    private void EnsurePathPens(double cellSize)
+    {
+        if (Math.Abs(_cachedPenCellSize - cellSize) < 0.01 && _cachedPrimaryPathPen is not null)
+        {
+            return;
+        }
+
+        _cachedPenCellSize = cellSize;
+        var p1 = new Pen(PathLineBrush, Math.Max(2.8, cellSize * 0.24))
+        {
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round,
+            LineJoin = PenLineJoin.Round
+        };
+        p1.Freeze();
+        _cachedPrimaryPathPen = p1;
+
+        var p2 = new Pen(SecondaryPathLineBrush, Math.Max(2.0, cellSize * 0.16))
+        {
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round,
+            LineJoin = PenLineJoin.Round
+        };
+        p2.Freeze();
+        _cachedSecondaryPathPen = p2;
+    }
+
+    private bool IsEndpoint(GridCoordinate coord) =>
+        Grid is not null && (coord == Grid.Start || coord == Grid.Goal);
+
+    private static void DrawPathPolyline(
+        DrawingContext dc,
+        IReadOnlyList<GridCoordinate> path,
+        int count,
+        double offsetX,
+        double offsetY,
+        double cellSize,
+        Pen pen)
+    {
+        int limit = Math.Min(count, path.Count);
+        if (limit < 2)
+        {
+            return;
+        }
+
+        var geometry = new StreamGeometry();
+        using (StreamGeometryContext ctx = geometry.Open())
+        {
+            Point first = CellCenter(path[0], offsetX, offsetY, cellSize);
+            ctx.BeginFigure(first, isFilled: false, isClosed: false);
+            for (int i = 1; i < limit; i++)
+            {
+                ctx.LineTo(CellCenter(path[i], offsetX, offsetY, cellSize), isStroked: true, isSmoothJoin: true);
+            }
+        }
+        geometry.Freeze();
+        dc.DrawGeometry(null, pen, geometry);
+    }
+
+    private static Point CellCenter(GridCoordinate coord, double offsetX, double offsetY, double cellSize) =>
+        new(offsetX + (coord.Col + 0.5) * cellSize, offsetY + (coord.Row + 0.5) * cellSize);
+
+    private static void DrawCenteredLabel(
+        DrawingContext dc,
+        string text,
+        Rect rect,
+        double fontSize,
+        Brush brush,
+        double dpi,
+        bool bold)
+    {
+        var ft = new FormattedText(
+            text,
+            CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight,
+            bold ? UiBoldTypeface : UiTypeface,
+            fontSize,
+            brush,
+            dpi);
+
+        double tx = rect.X + (rect.Width - ft.Width) * 0.5;
+        double ty = rect.Y + (rect.Height - ft.Height) * 0.5;
+        dc.DrawText(ft, new Point(tx, ty));
+    }
+
+    private (double OffsetX, double OffsetY, double CellSize) ComputeLayout(WarehouseGrid grid)
+    {
+        const double padding = 10.0;
+        double availW = Math.Max(20, ActualWidth - padding * 2);
+        double availH = Math.Max(20, ActualHeight - padding * 2);
+        double cellSize = Math.Min(availW / grid.Cols, availH / grid.Rows);
+        double totalW = cellSize * grid.Cols;
+        double totalH = cellSize * grid.Rows;
+        double offsetX = (ActualWidth - totalW) * 0.5;
+        double offsetY = (ActualHeight - totalH) * 0.5;
+        return (offsetX, offsetY, cellSize);
+    }
+
+    private static SolidColorBrush Freeze(Color color)
+    {
+        var b = new SolidColorBrush(color);
+        b.Freeze();
+        return b;
+    }
+
+    private static Pen FreezePen(Color color, double thickness)
+    {
+        var p = new Pen(Freeze(color), thickness);
+        p.Freeze();
+        return p;
+    }
+}
+
+internal static class PenExtensions
+{
+    public static Pen FrozenCopy(this Pen pen)
+    {
+        pen.Freeze();
+        return pen;
+    }
+}

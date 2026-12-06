@@ -1,0 +1,31 @@
+# Visual Studio / IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# .NET Derleme ve Yayın Çıktıları
+[Bb]in/
+[Oo]bj/
+[Pp]ublish/
+[Tt]est[Rr]esult*/
+*_wpftmp.csproj
+*.pdb
+*.exe
+
+# Çalışma Ortamı ve Yerel Notlar
+.worktrees/
+.env
+.env.*
+BenchmarkResults/
+*.csv
+/Sunum_Yonergesi_ve_Konusma_Metni.md
+/Sunum_Yonergesi_ve_Konusma_Metni.txt
+
+# İşletim Sistemi
+Thumbs.db
+Desktop.ini
+.DS_Store
