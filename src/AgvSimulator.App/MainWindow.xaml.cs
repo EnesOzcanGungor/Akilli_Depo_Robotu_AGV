@@ -43,6 +43,7 @@ public partial class MainWindow : Window
     }
 
     private void OnGenerateRandomMapClick(object sender, RoutedEventArgs e) => _vm.GenerateRandomMap();
+    private void OnResetMapClick(object sender, RoutedEventArgs e) => _vm.ResetMapToTemplate();
     private void OnRunDijkstraClick(object sender, RoutedEventArgs e) => _vm.RunDijkstraAnimated();
     private void OnRunAStarClick(object sender, RoutedEventArgs e) => _vm.RunAStarAnimated();
     private void OnComparePathfindingClick(object sender, RoutedEventArgs e) => _vm.CompareDijkstraAndAStar();

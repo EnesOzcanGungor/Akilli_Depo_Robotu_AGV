@@ -68,6 +68,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private readonly Random _mapRng = new(2026);
 
     private WarehouseGrid _grid;
+    private WarehouseGrid _baseGridSnapshot;
     private List<OrderItem> _orders = [];
 
     private PathResult? _dijkstraResult;
@@ -94,6 +95,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public MainViewModel()
     {
         _grid = WarehouseGrid.CreateStandardEcommerceMap();
+        _baseGridSnapshot = _grid.Clone();
         _orders = DatasetGenerator.CreateOrders(60, _grid, seed: 42);
 
         _animTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
@@ -407,6 +409,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             2 => WarehouseGrid.CreateMazeStressMap(),
             _ => WarehouseGrid.CreateRandomBenchmarkMap(26, 40, _mapRng.Next(1, 99999))
         };
+        _baseGridSnapshot = _grid.Clone();
 
         _orders = DatasetGenerator.CreateOrders(SelectedOrderCount, _grid, seed: _mapRng.Next(1, 9999));
         ResetVisualState();
@@ -584,6 +587,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    public void ResetMapToTemplate()
+    {
+        _grid = _baseGridSnapshot.Clone();
+        ResetVisualState();
+        RouteStatusText = $"Harita başlangıç düzenine sıfırlandı ({_grid.Rows}x{_grid.Cols}).";
+    }
+
     public void ResetVisualState()
     {
         StopAnimation();
@@ -606,8 +616,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         AStarStepsText = "-";
         AStarVisitedText = "-";
         AStarTimeText = "-";
-        ComparisonBannerText = "Harita güncellendi; yeniden rota çalıştırın.";
-        RouteStatusText = "Harita temizlendi; sol tıkla engel/zemin çizin veya algoritma çalıştırın.";
+        ComparisonBannerText = "Tarama izleri temizlendi; yeniden rota çalıştırın.";
+        RouteStatusText = "Tarama izleri temizlendi; sol tıkla engel/zemin çizin veya rota çalıştırın.";
         ActiveBasketSummaryItems.ReplaceAll([]);
         OnPropertyChanged(nameof(HasActiveBasketItems));
 

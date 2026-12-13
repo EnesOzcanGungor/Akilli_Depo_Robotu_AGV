@@ -97,8 +97,17 @@
                                       AutomationProperties.Name="Depo Şablonu"
                                       ToolTip="Hazır depo düzenlerinden birini seçin veya rastgele harita üretin"/>
 
-                            <Button Content="Rastgele Harita Üret" Style="{StaticResource SecondaryButtonStyle}" Click="OnGenerateRandomMapClick" Margin="0,0,0,10"
-                                    ToolTip="Başlangıçtan hedefe geçilebilir koridor garantili yeni rastgele depo üretir"/>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="6"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" Content="Rastgele Üret" Style="{StaticResource SecondaryButtonStyle}" Click="OnGenerateRandomMapClick" Padding="6,6" FontSize="11.5"
+                                        ToolTip="Başlangıçtan hedefe geçilebilir koridor garantili yeni rastgele depo üretir"/>
+                                <Button Grid.Column="2" Content="Haritayı Sıfırla" Style="{StaticResource SecondaryButtonStyle}" Click="OnResetMapClick" Padding="6,6" FontSize="11.5"
+                                        ToolTip="Çizilen tüm engel, raf ve koridor değişikliklerini temizleyip seçili harita şablonunu geri yükler"/>
+                            </Grid>
 
                             <TextBlock Text="Çizim Fırçası (Sol Tık Çiz • Sağ Tık Sil)" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,4"/>
                             <ComboBox ItemsSource="{Binding BrushTools}" SelectedIndex="{Binding SelectedBrushIndex}" Margin="0,0,0,14"
@@ -145,8 +154,8 @@
                                 </Grid.ColumnDefinitions>
                                 <Button Grid.Column="0" Content="{Binding PauseButtonText}" Style="{StaticResource SecondaryButtonStyle}" Click="OnTogglePauseClick" Padding="6,6"
                                         ToolTip="Devam eden animasyonu duraklatır veya sürdürür"/>
-                                <Button Grid.Column="2" Content="Temizle" Style="{StaticResource SecondaryButtonStyle}" Click="OnResetVisualClick" Padding="6,6"
-                                        ToolTip="Tarama izlerini ve metrik kartlarını sıfırlar"/>
+                                <Button Grid.Column="2" Content="İzleri Temizle" Style="{StaticResource SecondaryButtonStyle}" Click="OnResetVisualClick" Padding="6,6"
+                                        ToolTip="Haritadaki çizimleri koruyarak tarama dalgalarını, rotayı ve metrik kartlarını temizler"/>
                             </Grid>
                         </StackPanel>
                     </ScrollViewer>
