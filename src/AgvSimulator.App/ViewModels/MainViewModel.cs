@@ -32,7 +32,6 @@ public sealed class BulkObservableCollection<T> : ObservableCollection<T>
 
 public sealed class OrderDisplayRow
 {
-    public int Id { get; init; }
     public string Code { get; init; } = string.Empty;
     public string ProductName { get; init; } = string.Empty;
     public int DeadlineMinutes { get; init; }
@@ -63,31 +62,6 @@ public sealed class ComplexityInfoRow
     public string Notes { get; init; } = string.Empty;
 }
 
-public sealed class PresentationSlide
-{
-    public int StepNumber { get; init; }
-    public string Title { get; init; } = string.Empty;
-    public string RubricBadge { get; init; } = string.Empty;
-    public string Summary { get; init; } = string.Empty;
-    public IReadOnlyList<string> KeyPoints { get; init; } = [];
-    public string ComplexityAndFiles { get; init; } = string.Empty;
-    public string DemoButtonText { get; init; } = string.Empty;
-    public string DemoActionKey { get; init; } = string.Empty;
-}
-
-public sealed class RubricChecklistRow
-{
-    public string Criterion { get; init; } = string.Empty;
-    public string Weight { get; init; } = string.Empty;
-    public string ImplementationProof { get; init; } = string.Empty;
-}
-
-public sealed class BuiltinJustificationRow
-{
-    public string ApiName { get; init; } = string.Empty;
-    public string Reason { get; init; } = string.Empty;
-}
-
 public sealed class MainViewModel : INotifyPropertyChanged
 {
     private readonly DispatcherTimer _animTimer;
@@ -107,6 +81,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private int _animPathPrimary;
     private int _animPathSecondary;
     private int _robotPathIndex;
+    private bool _pausedBySectionSwitch;
     private IReadOnlyList<GridCoordinate> _activeTargetShelves = [];
 
     private CancellationTokenSource? _benchmarkCts;
@@ -125,7 +100,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _animTimer.Tick += OnAnimationTick;
 
         InitializeComplexityRows();
-        InitializePresentationData();
         RefreshOrderDisplays(null, null, null);
         RunInitialComparisonPreview();
     }
@@ -197,10 +171,20 @@ public sealed class MainViewModel : INotifyPropertyChanged
         get => _activeSectionIndex;
         set
         {
-            int clamped = Math.Clamp(value, 0, 3);
+            int clamped = Math.Clamp(value, 0, 2);
             if (SetField(ref _activeSectionIndex, clamped))
             {
-                OnPropertyChanged(nameof(IsHomeSection));
+                if (clamped != 0 && _animTimer.IsEnabled)
+                {
+                    _pausedBySectionSwitch = true;
+                    _animTimer.Stop();
+                }
+                else if (clamped == 0 && _pausedBySectionSwitch && !IsAnimationPaused)
+                {
+                    _pausedBySectionSwitch = false;
+                    _animTimer.Start();
+                }
+
                 OnPropertyChanged(nameof(IsRouteSection));
                 OnPropertyChanged(nameof(IsPackingSection));
                 OnPropertyChanged(nameof(IsPerfSection));
@@ -210,44 +194,36 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    public bool IsHomeSection
+    public bool IsRouteSection
     {
         get => _activeSectionIndex == 0;
         set { if (value) ActiveSectionIndex = 0; }
     }
 
-    public bool IsRouteSection
+    public bool IsPackingSection
     {
         get => _activeSectionIndex == 1;
         set { if (value) ActiveSectionIndex = 1; }
     }
 
-    public bool IsPackingSection
+    public bool IsPerfSection
     {
         get => _activeSectionIndex == 2;
         set { if (value) ActiveSectionIndex = 2; }
     }
 
-    public bool IsPerfSection
-    {
-        get => _activeSectionIndex == 3;
-        set { if (value) ActiveSectionIndex = 3; }
-    }
-
     public string SectionBannerTitle => _activeSectionIndex switch
     {
-        0 => "Genel Sistem Akışı ve Canlı Sunum Rehberi",
-        1 => "1. Rota Planlama: Ağırlıklı 2D Depo Izgarası (Dijkstra vs. A* Search)",
-        2 => "2. Sipariş Sıralama (Merge Sort) ve Sepet Yükleme (DP vs. Greedy)",
-        _ => "3. Ölçeklenebilirlik Analizi (100 – 50.000) ve Big-O Karmaşıklık"
+        0 => "1. Depo Haritası ve Rota Planlama (Dijkstra vs. A* Search)",
+        1 => "2. Sipariş Sıralama (Merge Sort) ve Sepet Yükleme (DP vs. Greedy)",
+        _ => "3. Performans Analizi (100 – 50.000) ve Big-O Karmaşıklık"
     };
 
     public string SectionBannerDescription => _activeSectionIndex switch
     {
-        0 => "Bu uygulama bir e-ticaret deposundaki AGV robotunun sipariş sıralama, sepet yükleme ve rota bulma kararlarını karşılaştırır. Aşağıdan modüllere geçebilir veya sunumu adım adım yürütebilirsiniz.",
-        1 => "Sol tıkla haritaya engel veya ağırlıklı koridor çizin, sağ tıkla silin. Ardından 'Dijkstra vs. A* Kıyasla' veya tüm sistemi çalıştıran 'Tam AGV Görevi' butonuna basın.",
-        2 => "Önce sipariş havuzunu belirleyin (veya Tuzak Örneğini yükleyin), 2. adımda Merge Sort ile sıralayın, 3. adımda 0/1 Knapsack DP ile Greedy yaklaşımların puan farkını karşılaştırın.",
-        _ => "100 ile 50.000 kayıt arasında çalışma süresi, bellek kullanımı (KB), taranan kare ve optimalite kaybını canlı ölçün; alt sekmelerden ölçüm tablosu veya Big-O özetini inceleyin."
+        0 => "Sol tıkla haritaya engel veya ağırlıklı koridor çizin, sağ tıkla silin. Ardından 'Dijkstra vs. A* Kıyasla' veya tüm sistemi çalıştıran 'Tam AGV Görevi' butonuna basın.",
+        1 => "1. adımda sipariş havuzunu ve kapasiteyi belirleyin, 2. adımda Merge Sort ile sıralayın, 3. adımda 0/1 Knapsack DP ile Greedy yaklaşımların puan farkını karşılaştırın.",
+        _ => "100 ile 50.000 kayıt arasında çalışma süresi, bellek kullanımı (KB), taranan kare ve optimalite kaybını ölçün; alt sekmelerden deney tablosunu veya Big-O özetini inceleyin."
     };
 
     public bool HasActiveBasketItems => ActiveBasketSummaryItems.Count > 0;
@@ -373,48 +349,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public ObservableCollection<BenchmarkScaleEntry> BenchmarkRows { get; } = [];
     public ObservableCollection<ComplexityInfoRow> ComplexityRows { get; } = [];
-    public ObservableCollection<PresentationSlide> PresentationSlides { get; } = [];
-    public ObservableCollection<RubricChecklistRow> RubricRows { get; } = [];
-    public ObservableCollection<BuiltinJustificationRow> BuiltinRows { get; } = [];
-
-    private int _selectedSlideIndex;
-    public int SelectedSlideIndex
-    {
-        get => _selectedSlideIndex;
-        set
-        {
-            int clamped = PresentationSlides.Count == 0 ? 0 : Math.Clamp(value, 0, PresentationSlides.Count - 1);
-            if (SetField(ref _selectedSlideIndex, clamped))
-            {
-                OnPropertyChanged(nameof(CurrentSlide));
-                OnPropertyChanged(nameof(SlideCounterText));
-                OnPropertyChanged(nameof(CanGoPrevSlide));
-                OnPropertyChanged(nameof(CanGoNextSlide));
-            }
-        }
-    }
-
-    public PresentationSlide? CurrentSlide =>
-        PresentationSlides.Count > 0 && _selectedSlideIndex >= 0 && _selectedSlideIndex < PresentationSlides.Count
-            ? PresentationSlides[_selectedSlideIndex]
-            : null;
-
-    public string SlideCounterText => PresentationSlides.Count == 0
-        ? "0 / 0"
-        : $"Sunum Adımı {_selectedSlideIndex + 1} / {PresentationSlides.Count}";
-
-    public bool CanGoPrevSlide => _selectedSlideIndex > 0;
-    public bool CanGoNextSlide => _selectedSlideIndex < PresentationSlides.Count - 1;
-
-    public void NextPresentationSlide()
-    {
-        if (CanGoNextSlide) SelectedSlideIndex++;
-    }
-
-    public void PrevPresentationSlide()
-    {
-        if (CanGoPrevSlide) SelectedSlideIndex--;
-    }
 
     public IReadOnlyList<string> ChartModeOptions { get; } =
     [
@@ -636,15 +570,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
 
         IsAnimationPaused = !IsAnimationPaused;
+        _pausedBySectionSwitch = false;
         if (IsAnimationPaused)
         {
             _animTimer.Stop();
-            StatusBadge = "Duraklatıldı";
+            if (!IsBenchmarkRunning) StatusBadge = "Duraklatıldı";
         }
         else
         {
-            _animTimer.Start();
-            StatusBadge = "Animasyon Sürüyor";
+            if (ActiveSectionIndex == 0) _animTimer.Start();
+            else _pausedBySectionSwitch = true;
+            if (!IsBenchmarkRunning) StatusBadge = "Animasyon Sürüyor";
         }
     }
 
@@ -671,15 +607,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
         AStarVisitedText = "-";
         AStarTimeText = "-";
         ComparisonBannerText = "Harita güncellendi; yeniden rota çalıştırın.";
+        RouteStatusText = "Harita temizlendi; sol tıkla engel/zemin çizin veya algoritma çalıştırın.";
         ActiveBasketSummaryItems.ReplaceAll([]);
         OnPropertyChanged(nameof(HasActiveBasketItems));
 
-        StatusBadge = "Hazır";
+        if (!IsBenchmarkRunning) StatusBadge = "Hazır";
         SceneUpdated?.Invoke();
     }
 
     public void GenerateNewOrders()
     {
+        if (IsBenchmarkRunning) return;
         _orders = DatasetGenerator.CreateOrders(SelectedOrderCount, _grid, seed: _mapRng.Next(1, 99999));
         RefreshOrderDisplays(null, null, null);
         MergeSortSummaryText = $"{_orders.Count} adet yeni sipariş oluşturuldu. Sıralamak için 'Merge Sort ile Sırala' butonuna basın.";
@@ -694,6 +632,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public void LoadGreedyTrapScenario()
     {
+        if (IsBenchmarkRunning) return;
         _orders = DatasetGenerator.CreateGreedyTrapDataset(_grid);
         BasketCapacity = 100;
         SortAndComparePacking();
@@ -702,6 +641,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public void SortOrdersWithMergeSort()
     {
+        if (IsBenchmarkRunning) return;
         SortResult res = MergeSortEngine.SortOrdersByDeadline(_orders);
         _orders = [.. res.SortedItems];
         UpdateMergeSortSummary(res);
@@ -710,6 +650,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public void SortAndComparePacking()
     {
+        if (IsBenchmarkRunning) return;
         SortResult sorted = MergeSortEngine.SortOrdersByDeadline(_orders);
         _orders = [.. sorted.SortedItems];
         UpdateMergeSortSummary(sorted);
@@ -730,14 +671,23 @@ public sealed class MainViewModel : INotifyPropertyChanged
         int capacity = BasketCapacity;
         CapacityMode mode = CurrentCapacityMode;
 
-        _benchmarkCts = new CancellationTokenSource();
+        var cts = new CancellationTokenSource();
+        _benchmarkCts = cts;
         IsBenchmarkRunning = true;
         BenchmarkProgressValue = 0;
         BenchmarkRows.Clear();
+        _lastBenchmarkReport = null;
+        OnPropertyChanged(nameof(HasBenchmarkReport));
+        PushChartData();
         StatusBadge = "Deney Çalışıyor";
 
         var progress = new Progress<BenchmarkProgress>(p =>
         {
+            if (cts.IsCancellationRequested || !IsBenchmarkRunning)
+            {
+                return;
+            }
+
             BenchmarkProgressValue = p.TotalScales > 0
                 ? (int)Math.Round(p.CompletedScales * 100.0 / p.TotalScales)
                 : 0;
@@ -747,8 +697,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             BenchmarkReport report = await Task.Run(
-                () => BenchmarkRunner.RunAllScales(capacity, mode, progress, _benchmarkCts.Token),
-                _benchmarkCts.Token);
+                () => BenchmarkRunner.RunAllScales(capacity, mode, progress, cts.Token),
+                cts.Token);
 
             _lastBenchmarkReport = report;
             foreach (BenchmarkScaleEntry entry in report.Entries)
@@ -922,6 +872,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _animPathSecondary = 0;
         _robotPathIndex = 0;
         IsAnimationPaused = false;
+        _pausedBySectionSwitch = false;
 
         if (AnimationSpeed >= 10)
         {
@@ -929,7 +880,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         else
         {
-            _animTimer.Start();
+            if (ActiveSectionIndex == 0) _animTimer.Start();
+            else _pausedBySectionSwitch = true;
             SceneUpdated?.Invoke();
         }
     }
@@ -938,6 +890,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         _animTimer.Stop();
         IsAnimationPaused = false;
+        _pausedBySectionSwitch = false;
     }
 
     private void CompleteAnimationImmediately()
@@ -954,7 +907,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
 
         _animTimer.Stop();
-        StatusBadge = _animPrimary.Found ? "Tamamlandı" : "Ulaşılamaz";
+        _pausedBySectionSwitch = false;
+        if (!IsBenchmarkRunning) StatusBadge = _animPrimary.Found ? "Tamamlandı" : "Ulaşılamaz";
         SceneUpdated?.Invoke();
     }
 
@@ -1024,7 +978,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (!anyChange || (primaryVisitsDone && secondaryVisitsDone && primaryPathDone && secondaryPathDone))
         {
             _animTimer.Stop();
-            StatusBadge = _animPrimary.Found ? "Tamamlandı" : "Ulaşılamaz";
+            _pausedBySectionSwitch = false;
+            if (!IsBenchmarkRunning) StatusBadge = _animPrimary.Found ? "Tamamlandı" : "Ulaşılamaz";
         }
     }
 
@@ -1152,7 +1107,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
             OrderItem o = _orders[i];
             rows.Add(new OrderDisplayRow
             {
-                Id = o.Id,
                 Code = o.Code,
                 ProductName = o.ProductName,
                 DeadlineMinutes = o.DeadlineMinutes,
@@ -1244,130 +1198,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
             SpaceComplexity = "O(V + K)",
             Notes = "K raf durağını Manhattan yakınlığına göre sıralar; her ayak Dijkstra/A* ile optimal planlanır."
         });
-    }
-
-    private void InitializePresentationData()
-    {
-        PresentationSlides.Clear();
-        PresentationSlides.Add(new PresentationSlide
-        {
-            StepNumber = 1,
-            Title = "1. Problem Tanımı ve Sistem Mimarisi",
-            RubricBadge = "Kriter: Problem Tanımı & Özgünlük (10 Puan)",
-            Summary = "E-ticaret depolarında otonom robotların (AGV) yüksek sipariş hacmi altında acil sipariş sıralama, kapasite kısıtlı sepet/kutu yükleme ve ağırlıklı 2D rota planlama problemlerini tek platformda çözer.",
-            KeyPoints =
-            [
-                "Proje Ekibi: Recep Karabulut (24181616068) ve Enes Özcan Güngör (24181616017) — BMT317 Dönem Projesi.",
-                "3 Katmanlı Mimari: AgvSimulator.Core (saf algoritmalar), AgvSimulator.App (WPF 60 FPS arayüz), AgvSimulator.Tests (8/8 doğrulama).",
-                "Harici NuGet paketi kullanılmadan tamamen .NET 9.0 üzerinde sıfırdan geliştirilmiştir.",
-                "4 farklı algoritma tasarım yaklaşımı: Böl ve Yönet, Dinamik Programlama, Açgözlü ve Graf + Sezgisel Arama."
-            ],
-            ComplexityAndFiles = "Çözüm: AgvSimulator.sln | Modeller: WarehouseGrid.cs, OrderItem.cs, BenchmarkReport.cs",
-            DemoButtonText = "1. Rota Planlama Ekranını Aç",
-            DemoActionKey = "map_preview"
-        });
-        PresentationSlides.Add(new PresentationSlide
-        {
-            StepNumber = 2,
-            Title = "2. Sıfırdan Kodlama ve Hazır Fonksiyon Gerekçeleri",
-            RubricBadge = "Zorunlu Şart: Temel Mantık Sıfırdan Kodlanmalı",
-            Summary = "AgvSimulator.Core içinde Array.Sort, List.Sort, LINQ OrderBy veya PriorityQueue kullanılmamıştır; tüm sıralama, yığın ve ağaç yapıları doğrudan kodlanmıştır.",
-            KeyPoints =
-            [
-                "BinaryMinHeap<T>: Dijkstra ve A* için O(log N) Push/Pop öncelik kuyruğu sıfırdan yazılmıştır.",
-                "MergeSortEngine: Tek geçici tampon dizi (temp) paylaşan, erken çıkışlı ve kararlı (stable) sıralama motorudur.",
-                "KnapsackDpSolver: bool[,] yerine ulong[] bit-paketlenmiş karar matrisi ile 50.000 ölçeğinde düşük bellek kullanır.",
-                "GreedyPackingSolver: Max-Segment-Tree ile O(log B) sürede ilk uygun kutuyu bulur."
-            ],
-            ComplexityAndFiles = "Veri Yapıları: BinaryMinHeap.cs | Sağdaki 'Hazır Fonksiyon Gerekçeleri' tablosuna bakınız.",
-            DemoButtonText = "2. Sipariş Ekranında Merge Sort Çalıştır",
-            DemoActionKey = "sort_only"
-        });
-        PresentationSlides.Add(new PresentationSlide
-        {
-            StepNumber = 3,
-            Title = "3. Rota Planlama: Dijkstra vs. A* Search Kıyaslaması",
-            RubricBadge = "Kriter: Aynı Problemde 2 Yöntem (15+20 Puan)",
-            Summary = "Ağırlıklı 2D depo ızgarasında (normal 1x, dar 2x, yoğun 4x koridor; ara raflar kapalı) Dijkstra ile Manhattan sezgiselini kullanan A* Search yan yana yarıştırılır.",
-            KeyPoints =
-            [
-                "Kabul edilebilir (admissible) Manhattan sezgiseli ve f(n) eşitliğinde küçük h(n) önceliği ile kesin optimal maliyet korunur.",
-                "Mavi katman Dijkstra yayılımını, mor katman A* odaklanmasını, yeşil hat ortak optimal rotayı gösterir.",
-                "Deneylerde Dijkstra ile birebir aynı maliyeti koruyarak taranan karede %27,6 – %68,2 tasarruf sağlar."
-            ],
-            ComplexityAndFiles = "PathfinderCore.cs | Zaman: O((V+E) log V) | Bellek: O(V)",
-            DemoButtonText = "Canlı Demo: Dijkstra vs. A* Yan Yana Başlat",
-            DemoActionKey = "compare_path"
-        });
-        PresentationSlides.Add(new PresentationSlide
-        {
-            StepNumber = 4,
-            Title = "4. Sepet Yükleme: 0/1 Knapsack DP vs. Greedy & Açgözlü Tuzağı",
-            RubricBadge = "Kriter: Doğruluk & Çözüm Kalitesi (20 Puan)",
-            Summary = "Aynı kapasite kısıtı altında (kg, desi, birleşik birim) kesin optimal 0/1 Knapsack DP ile hızlı Greedy Yoğunluk ve çoklu sefer FFD Bin Packing yaklaşımları kıyaslanır.",
-            KeyPoints =
-            [
-                "Açgözlü Tuzağı (W=100): Greedy Yoğunluk en yüksek oranlı 51 kg ürünü seçip 228 puanda (%24 kayıp) kalırken, 0/1 Knapsack DP 50+50 kg ile 300 puan (%0 kayıp) bulur.",
-                "N=15 için brute-force (2^15 = 32.768 alt küme) testiyle DP optimalitesi %100 kanıtlanmıştır.",
-                "Greedy FFD, Max-Segment-Tree sayesinde 50.000 üründe bile teorik alt sınıra eşit kutu sayısı üretir."
-            ],
-            ComplexityAndFiles = "KnapsackDpSolver.cs O(N·W) | GreedyPackingSolver.cs O(N log N + N log B)",
-            DemoButtonText = "Canlı Demo: Açgözlü Tuzağı Senaryosunu Aç",
-            DemoActionKey = "greedy_trap"
-        });
-        PresentationSlides.Add(new PresentationSlide
-        {
-            StepNumber = 5,
-            Title = "5. Tam AGV Görevi (Sırala -> Yükle -> Topla)",
-            RubricBadge = "Kriter: Yazılım İşlevselliği & Bütünlük (20 Puan)",
-            Summary = "Üç algoritmik katmanın gerçek depo senaryosunda uçtan uca birleşimi: Merge Sort ile acil siparişler sıralanır, 0/1 Knapsack DP ile sepet doldurulur, MultiStopTourPlanner ile tüm raflara uğranır.",
-            KeyPoints =
-            [
-                "Tek kaynak tutarlılığı: Sepete seçilen ürünler hem tabloda işaretlenir hem de AGV raf duraklarına aktarılır.",
-                "MultiStopTourPlanner raf duraklarını en yakın komşu sezgisiyle sıralar, her ayağı Dijkstra ve A* ile çözer.",
-                "Bitişik raflar arası ışınlanma engellidir; robot koridora çıkarak diğer rafa dolaşır."
-            ],
-            ComplexityAndFiles = "MultiStopTourPlanner.cs | O(K² + K·(V+E) log V) | Sekme 1 Tam Görev",
-            DemoButtonText = "Canlı Demo: Tam AGV Görevini Simüle Et",
-            DemoActionKey = "full_mission"
-        });
-        PresentationSlides.Add(new PresentationSlide
-        {
-            StepNumber = 6,
-            Title = "6. Ölçeklenebilirlik (100 – 50.000), Big-O ve 8/8 Testler",
-            RubricBadge = "Kriter: Karmaşıklık & Performans (10+10 Puan)",
-            Summary = "Yönerge Madde 6 kapsamındaki 100, 1.000, 5.000, 10.000 ve 50.000 kayıt ölçeklerinde çalışma süresi (ms), bellek tahsisi (KB), taranan kare sayısı ve optimalite farkı canlı ölçülür.",
-            KeyPoints =
-            [
-                "35 iterasyon JIT ısınması ve her ölçek öncesi GC.Collect() izolasyonu ile tekrarlanabilir ölçümler alınır.",
-                "N=50.000 (224x224 ızgara): Merge Sort 17,6 ms (782 KB), DP 4,2 ms (925 KB), A* %59,2 daha az kare tarar.",
-                "Tüm sonuçlar grafiklerde (ms, KB, kare, % kayıp) incelenebilir ve UTF-8 BOM CSV olarak dışa aktarılabilir."
-            ],
-            ComplexityAndFiles = "BenchmarkRunner.cs | Program.cs (8/8 Test) | docs/BMT317_Proje_Raporu.docx",
-            DemoButtonText = "Canlı Demo: 3. Performans Ekranında Deneyi Başlat",
-            DemoActionKey = "run_benchmark"
-        });
-
-        RubricRows.Clear();
-        RubricRows.Add(new RubricChecklistRow { Criterion = "Problem tanımı ve özgünlük", Weight = "10 puan", ImplementationProof = "E-ticaret AGV depo simülasyonu + 4 harita şablonu" });
-        RubricRows.Add(new RubricChecklistRow { Criterion = "Algoritma seçimi ve tasarımı", Weight = "20 puan", ImplementationProof = "Sıfırdan BinaryMinHeap, MergeSort, Bit-DP, SegTree-FFD, A*" });
-        RubricRows.Add(new RubricChecklistRow { Criterion = "Farklı yaklaşımların uygulanması", Weight = "15 puan", ImplementationProof = "Rota: Dijkstra vs A*; Yükleme: DP vs Greedy/FFD (4 paradigma)" });
-        RubricRows.Add(new RubricChecklistRow { Criterion = "Yazılımın işlevselliği ve doğruluğu", Weight = "20 puan", ImplementationProof = "8/8 test (2^15 brute-force DP ispatı, 13 harita eşitliği)" });
-        RubricRows.Add(new RubricChecklistRow { Criterion = "Karmaşıklık analizi", Weight = "10 puan", ImplementationProof = "Sekme 3'te 7 algoritmalık Big-O zaman ve bellek tablosu" });
-        RubricRows.Add(new RubricChecklistRow { Criterion = "Performans karşılaştırmaları", Weight = "10 puan", ImplementationProof = "100–50.000 arası canlı ms/KB/kare/gap grafikleri + CSV" });
-        RubricRows.Add(new RubricChecklistRow { Criterion = "Proje raporu ve dokümantasyon", Weight = "5 puan", ImplementationProof = "docs/PROJE_RAPORU.md ve docs/BMT317_Proje_Raporu.docx" });
-        RubricRows.Add(new RubricChecklistRow { Criterion = "Sunum ve kodun açıklanması", Weight = "10 puan", ImplementationProof = "Sekme 4 Canlı Sunum Rehberi + tek tıkla demo akışı" });
-
-        BuiltinRows.Clear();
-        BuiltinRows.Add(new BuiltinJustificationRow { ApiName = "Array.Sort / OrderBy / PriorityQueue", Reason = "KESİNLİKLE KULLANILMADI — sıralama ve yığın sıfırdan kodlandı." });
-        BuiltinJustificationRow rowCopy = new() { ApiName = "Array.Copy / Fill / Resize / Clear", Reason = "Karar mantığı içermeyen sabit blok bellek kopyalama ve ilklendirme." };
-        BuiltinRows.Add(rowCopy);
-        BuiltinRows.Add(new BuiltinJustificationRow { ApiName = "List<T>, HashSet<int>, Dictionary", Reason = "Yalnızca çıktı koleksiyonu toplama ve arayüz satır eşleştirme." });
-        BuiltinRows.Add(new BuiltinJustificationRow { ApiName = "BitOperations.RoundUpToPowerOf2", Reason = "FFD Segment Tree yaprak boyutunu 2'nin kuvvetine yuvarlar — O(1)." });
-        BuiltinRows.Add(new BuiltinJustificationRow { ApiName = "Stopwatch & GC.GetAllocatedBytes", Reason = "Çalışma süresi (ms) ve yönetilen bellek (KB) ölçüm enstrümantasyonu." });
-        BuiltinRows.Add(new BuiltinJustificationRow { ApiName = "Queue (PruneUnreachableShelves)", Reason = "Yalnızca rastgele harita üretirken kapalı rafları ayıklayan hazırlık adımı." });
-
-        SelectedSlideIndex = 0;
     }
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
