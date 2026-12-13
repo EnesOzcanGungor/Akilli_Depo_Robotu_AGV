@@ -264,10 +264,24 @@ RunTest("GreedyPackingSolver: Açgözlü Tuzağı (Counterexample) ve FFD tüm �
     try { KnapsackDpSolver.SolveSingleBasket(bitTestItems, -1, CapacityMode.WeightKg); }
     catch (ArgumentOutOfRangeException) { threwNeg = true; }
     Assert(threwNeg, "Negatif kapasitede ArgumentOutOfRangeException fırlatılmalı.");
-    // Birleşik yük birimi (CombinedUnit) modu sözleşme doğrulaması
+    // Birleşik yük birimi (CombinedUnit) modu brute-force optimalite ve tutarlılık doğrulaması
     var (dpComb, densityComb, ffdComb) = GreedyPackingSolver.ComputeComparison(trap, 100, CapacityMode.CombinedUnit);
-    Assert(dpComb.TotalPriority >= densityComb.TotalPriority && dpComb.UsedCapacity <= 100 && ffdComb.AllBins.Count >= 1,
-        "CombinedUnit kapasite modunda DP/Greedy/FFD tutarlı çalışmalı.");
+    int bestCombBrute = 0;
+    for (int mask = 0; mask < (1 << trap.Count); mask++)
+    {
+        int w = 0, p = 0;
+        for (int i = 0; i < trap.Count; i++)
+        {
+            if ((mask & (1 << i)) != 0)
+            {
+                w += trap[i].GetCapacityCost(CapacityMode.CombinedUnit);
+                p += trap[i].PriorityScore;
+            }
+        }
+        if (w <= 100 && p > bestCombBrute) bestCombBrute = p;
+    }
+    Assert(dpComb.TotalPriority == bestCombBrute && dpComb.TotalPriority >= densityComb.TotalPriority && dpComb.UsedCapacity <= 100 && ffdComb.AllBins.Count >= 1,
+        $"CombinedUnit modunda DP brute-force ile eşleşmeli (DP={dpComb.TotalPriority}, Brute={bestCombBrute}).");
 });
 
 // 5. BenchmarkRunner (100 .. 50.000) Entegrasyon Testi
@@ -307,6 +321,19 @@ RunTest("BenchmarkRunner: 100, 1.000, 5.000, 10.000 ve 50.000 ölçekleri ve CSV
     {
         if (File.Exists(tempCsv)) File.Delete(tempCsv);
     }
+
+    // İptal edilmiş CancellationToken ve null CSV raporu sınır doğrulaması
+    using var canceledCts = new CancellationTokenSource();
+    canceledCts.Cancel();
+    bool threwCancel = false;
+    try { BenchmarkRunner.RunAllScales(150, CapacityMode.WeightKg, cancellationToken: canceledCts.Token); }
+    catch (OperationCanceledException) { threwCancel = true; }
+    Assert(threwCancel, "İptal edilmiş CancellationToken ile RunAllScales OperationCanceledException fırlatmalı.");
+
+    bool threwNullReport = false;
+    try { BenchmarkRunner.ExportToCsv(null!, tempCsv); }
+    catch (ArgumentNullException) { threwNullReport = true; }
+    Assert(threwNullReport, "Null BenchmarkReport ile ExportToCsv ArgumentNullException fırlatmalı.");
 });
 
 Console.WriteLine();
