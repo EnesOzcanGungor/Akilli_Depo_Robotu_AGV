@@ -40,12 +40,11 @@ flowchart LR
 
 ---
 
-## Arayüz Özellikleri (Sol Kenar Menülü 4 Çalışma Alanı)
+## Arayüz Özellikleri (Sol Kenar Menülü 3 Modül)
 
-1. **Ana Sayfa ve Sunum:** 4 adımlı sistem akış şeması, 6 adımlı etkileşimli hoca sunumu, 100 puan değerlendirme kanıt tablosu, standart API gerekçeleri ve tek tıkla canlı demo kısayolları.
-2. **1. Rota Planlama (2D Depo Izgarası):** Sol tıkla canlı engel/raf/dar (`2x`)/yoğun (`4x`) koridor çizimi; Dijkstra ile A\* tarama dalgalarının yan yana kıyaslanması; tek tıkla tam AGV görev simülasyonu.
-3. **2. Sipariş ve Yükleme:** Adım adım veri üretimi, Merge Sort sıralama, ağırlık/hacim/birleşik yük kısıtı seçimi, FFD sefer kutuları ve açgözlü sapmasını gösteren **Tuzak Örneği** senaryosu.
-4. **3. Performans (`100` – `50.000`) ve Big-O:** Arka planda donmadan çalışan 5 ölçekli deney motoru, süre/düğüm/kayıp/bellek (`KB`) grafikleri, alt sekmeli geniş deney tablosu ve 7 algoritmalık Big-O özeti + UTF-8 BOM CSV dışa aktarımı.
+1. **1. Depo ve Rota (2D Depo Izgarası):** Sol tıkla canlı engel/raf/dar (`2x`)/yoğun (`4x`) koridor çizimi; Dijkstra ile A\* tarama dalgalarının yan yana kıyaslanması; tek tıkla tam AGV görev simülasyonu.
+2. **2. Sipariş ve Yükleme:** Adım adım veri üretimi, Merge Sort sıralama, ağırlık/hacim/birleşik yük kısıtı seçimi, FFD sefer kutuları ve açgözlü sapmasını gösteren **Tuzak Örneği** senaryosu.
+3. **3. Performans (`100` – `50.000`) ve Big-O:** Arka planda donmadan çalışan 5 ölçekli deney motoru, süre/düğüm/kayıp/bellek (`KB`) grafikleri, alt sekmeli geniş deney tablosu ve 7 algoritmalık Big-O özeti + UTF-8 BOM CSV dışa aktarımı.
 
 ---
 

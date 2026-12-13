@@ -40,7 +40,7 @@ Bu projenin amacı; böl ve yönet, dinamik programlama, açgözlü yaklaşımla
 
 Yazılım üç katmanlı bir çözüm olarak kurgulanmıştır:
 - **`AgvSimulator.Core`:** Veri modelleri (`WarehouseGrid`, `OrderItem`, `BenchmarkReport`), sıfırdan geliştirilen veri yapıları (`BinaryMinHeap<T>`), algoritmalar ve `BenchmarkRunner` deney motoru.
-- **`AgvSimulator.App`:** Sol kenar menüsü, her ekranda yönlendirme şeridi, 60 FPS animasyonlu 2D depo ızgarası (`WarehouseGridCanvas`), adım adım sipariş/yükleme ekranı, alt sekmeli performans grafiği (`PerformanceChartCanvas`) ve canlı sunum rehberi içeren 4 bölümlü WPF arayüzü.
+- **`AgvSimulator.App`:** Sol kenar menüsü, her ekranda kısa yönlendirme şeridi, 60 FPS animasyonlu 2D depo ızgarası (`WarehouseGridCanvas`), adım adım sipariş/yükleme ekranı ve alt sekmeli performans grafiği (`PerformanceChartCanvas`) içeren 3 modüllü WPF arayüzü.
 - **`AgvSimulator.Tests`:** Kaba kuvvet optimalite ispatı, karşı-örnek doğrulaması ve 5 ölçekli entegrasyon testlerini çalıştıran doğrulama paketi.
 
 ### 3.1. Sipariş Sıralama: Merge Sort (`MergeSortEngine.cs`)
