@@ -3,6 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+
         <SolidColorBrush x:Key="BgDeepBrush" Color="#0F172A"/>
         <SolidColorBrush x:Key="CardBgBrush" Color="#1E293B"/>
         <SolidColorBrush x:Key="CardAltBrush" Color="#162032"/>
@@ -13,6 +15,82 @@
         <SolidColorBrush x:Key="AccentPurpleBrush" Color="#C084FC"/>
         <SolidColorBrush x:Key="AccentGreenBrush" Color="#10B981"/>
         <SolidColorBrush x:Key="AccentOrangeBrush" Color="#F97316"/>
+
+        <Style TargetType="ToolTip">
+            <Setter Property="Background" Value="#0F172A"/>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="BorderBrush" Value="#38BDF8"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="320" Foreground="#F8FAFC"/>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SidebarNavButtonStyle" TargetType="RadioButton">
+            <Setter Property="GroupName" Value="MainNav"/>
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="Transparent"
+                                BorderThickness="1" CornerRadius="8" Padding="10,9">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="4"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="Indicator" Grid.Column="0" Background="Transparent" CornerRadius="2" Margin="0,2,10,2"/>
+                                <StackPanel Grid.Column="1">
+                                    <ContentPresenter x:Name="TitleHost" TextElement.FontSize="13.5" TextElement.FontWeight="SemiBold"
+                                                      TextElement.Foreground="{TemplateBinding Foreground}"/>
+                                    <TextBlock x:Name="SubtitleText" Text="{TemplateBinding Tag}" FontSize="11"
+                                               Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="#1E293B"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="#0C4A6E"/>
+                                <Setter TargetName="Root" Property="BorderBrush" Value="#38BDF8"/>
+                                <Setter TargetName="Indicator" Property="Background" Value="#38BDF8"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter TargetName="SubtitleText" Property="Foreground" Value="#BAE6FD"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GuideBannerStyle" TargetType="Border">
+            <Setter Property="Background" Value="#162032"/>
+            <Setter Property="BorderBrush" Value="#0284C7"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+
+        <Style x:Key="StepBadgeStyle" TargetType="Border">
+            <Setter Property="Background" Value="#0284C7"/>
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="CornerRadius" Value="11"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
 
         <Style TargetType="TextBlock">
             <Setter Property="FontFamily" Value="Segoe UI"/>

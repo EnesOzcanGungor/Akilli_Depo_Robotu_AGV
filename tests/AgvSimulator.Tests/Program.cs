@@ -264,6 +264,10 @@ RunTest("GreedyPackingSolver: Açgözlü Tuzağı (Counterexample) ve FFD tüm �
     try { KnapsackDpSolver.SolveSingleBasket(bitTestItems, -1, CapacityMode.WeightKg); }
     catch (ArgumentOutOfRangeException) { threwNeg = true; }
     Assert(threwNeg, "Negatif kapasitede ArgumentOutOfRangeException fırlatılmalı.");
+    // Birleşik yük birimi (CombinedUnit) modu sözleşme doğrulaması
+    var (dpComb, densityComb, ffdComb) = GreedyPackingSolver.ComputeComparison(trap, 100, CapacityMode.CombinedUnit);
+    Assert(dpComb.TotalPriority >= densityComb.TotalPriority && dpComb.UsedCapacity <= 100 && ffdComb.AllBins.Count >= 1,
+        "CombinedUnit kapasite modunda DP/Greedy/FFD tutarlı çalışmalı.");
 });
 
 // 5. BenchmarkRunner (100 .. 50.000) Entegrasyon Testi
@@ -277,10 +281,12 @@ RunTest("BenchmarkRunner: 100, 1.000, 5.000, 10.000 ve 50.000 ölçekleri ve CSV
         Assert(e.PathCostsMatch, $"Ölçek {e.ScaleN} Dijkstra/A* maliyeti uyuşmuyor.");
         Assert(e.AStarVisitedNodes <= e.DijkstraVisitedNodes, $"Ölçek {e.ScaleN} A* daha fazla kare taradı.");
         Assert(e.KnapsackDpPriority >= e.GreedyDensityPriority, $"Ölçek {e.ScaleN} DP < Greedy.");
+        Assert(e.MergeSortMemoryKb >= 0 && e.KnapsackDpMemoryKb >= 0 && e.DijkstraMemoryKb >= 0 && e.AStarMemoryKb >= 0,
+            $"Ölçek {e.ScaleN} bellek ölçümü negatif olamaz.");
         Console.WriteLine(
-            $"   -> N={e.ScaleN,6:N0} | Merge={e.MergeSortMs,6:F2}ms | DP={e.KnapsackDpMs,6:F2}ms | " +
+            $"   -> N={e.ScaleN,6:N0} | Merge={e.MergeSortMs,6:F2}ms ({e.MergeSortMemoryKb}KB) | DP={e.KnapsackDpMs,6:F2}ms ({e.KnapsackDpMemoryKb}KB) | " +
             $"GreedyGap=%{e.GreedyDensityGapPercent,5:F2} | FFD={e.GreedyFfdTotalBins,5:N0} kutu | " +
-            $"Dijkstra={e.DijkstraVisitedNodes,6:N0} vs A*={e.AStarVisitedNodes,6:N0} (%{e.AStarNodeReductionPercent:F1} tasarruf)");
+            $"Dijkstra={e.DijkstraVisitedNodes,6:N0} ({e.DijkstraMs:F2}ms,{e.DijkstraMemoryKb}KB) vs A*={e.AStarVisitedNodes,6:N0} ({e.AStarMs:F2}ms,{e.AStarMemoryKb}KB) (%{e.AStarNodeReductionPercent:F1} tasarruf)");
     }
 
     string tempCsv = Path.Combine(Path.GetTempPath(), $"bmt317_test_{Guid.NewGuid():N}.csv");
@@ -289,6 +295,13 @@ RunTest("BenchmarkRunner: 100, 1.000, 5.000, 10.000 ve 50.000 ölçekleri ve CSV
         BenchmarkRunner.ExportToCsv(report, tempCsv);
         string[] lines = File.ReadAllLines(tempCsv);
         Assert(lines.Length == 6, $"CSV 1 başlık + 5 veri satırı olmalı (gelen={lines.Length}).");
+        Assert(lines[0].Contains("MergeSort_KB") && lines[0].Contains("KnapsackDP_KB") && lines[0].Contains("Dijkstra_KB") && lines[0].Contains("AStar_KB"),
+            "CSV başlığı bellek (KB) sütunlarını içermeli.");
+        Console.WriteLine("   -> CSV_HEADER: " + lines[0]);
+        for (int idx = 1; idx < lines.Length; idx++)
+        {
+            Console.WriteLine("   -> CSV_ROW: " + lines[idx]);
+        }
     }
     finally
     {

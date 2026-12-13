@@ -6,6 +6,8 @@
 
 Gazi Üniversitesi Teknoloji Fakültesi Bilgisayar Mühendisliği Bölümü **BMT317 Algoritmalar** dersi dönem projesi kapsamında C# (.NET 9 WPF) ile geliştirilmiş; e-ticaret depolarındaki otonom robotların sipariş sıralama, kapasite kısıtlı sepet yükleme ve ağırlıklı 2D ızgarada rota bulma problemlerini deneysel olarak kıyaslayan simülasyon yazılımıdır.
 
+**Proje Ekibi:** Recep Karabulut (`24181616068`) • Enes Özcan Güngör (`24181616017`) | **Öğretim Elemanı:** Doç. Dr. Adem Tekerek
+
 ---
 
 ## Sistem Akışı
@@ -38,11 +40,12 @@ flowchart LR
 
 ---
 
-## Arayüz Özellikleri (3 Sekme)
+## Arayüz Özellikleri (Sol Kenar Menülü 4 Çalışma Alanı)
 
-1. **2D Depo Izgarası ve AGV Rota Simülatörü:** Fareyle canlı engel, raf, dar (`2x`) ve yoğun (`4x`) koridor çizimi; Dijkstra ile A\* tarama dalgalarının animasyonlu ve yan yana kıyaslanması; tek tıkla tam AGV görev simülasyonu.
-2. **Sipariş Sıralama & Sepet Yükleme:** Merge Sort istatistikleri, ağırlık/hacim/birleşik yük kısıtı seçimi, FFD sefer kutularının doluluk çubukları ve açgözlü yaklaşımın optimalden sapmasını gösteren **Açgözlü Tuzağı** senaryosu.
-3. **Performans Analizi (`100` – `50.000`) ve Big-O Laboratuvarı:** Arka planda donmadan çalışan 5 ölçekli deney motoru, özel çizim performans grafikleri, Big-O özet tablosu ve UTF-8 BOM CSV dışa aktarım desteği.
+1. **Ana Sayfa ve Sunum:** 4 adımlı sistem akış şeması, 6 adımlı etkileşimli hoca sunumu, 100 puan değerlendirme kanıt tablosu, standart API gerekçeleri ve tek tıkla canlı demo kısayolları.
+2. **1. Rota Planlama (2D Depo Izgarası):** Sol tıkla canlı engel/raf/dar (`2x`)/yoğun (`4x`) koridor çizimi; Dijkstra ile A\* tarama dalgalarının yan yana kıyaslanması; tek tıkla tam AGV görev simülasyonu.
+3. **2. Sipariş ve Yükleme:** Adım adım veri üretimi, Merge Sort sıralama, ağırlık/hacim/birleşik yük kısıtı seçimi, FFD sefer kutuları ve açgözlü sapmasını gösteren **Tuzak Örneği** senaryosu.
+4. **3. Performans (`100` – `50.000`) ve Big-O:** Arka planda donmadan çalışan 5 ölçekli deney motoru, süre/düğüm/kayıp/bellek (`KB`) grafikleri, alt sekmeli geniş deney tablosu ve 7 algoritmalık Big-O özeti + UTF-8 BOM CSV dışa aktarımı.
 
 ---
 
@@ -53,18 +56,28 @@ flowchart LR
 | **Dijkstra** | Graf / Açgözlü | $O((V + E) \log V)$ | $O(V)$ |
 | **A\* Search** | Graf + Manhattan Sezgiseli | En kötü $O((V + E) \log V)$ | $O(V)$ |
 | **0/1 Knapsack (DP)** | Dinamik Programlama | $O(N \cdot W)$ | $O(W + N \cdot W / 64)$ |
+| **Greedy Yoğunluk** | Açgözlü (Sezgisel) | $O(N \log N)$ | $O(N)$ |
 | **Greedy FFD (Segment Tree)** | Açgözlü (Bin Packing) | $O(N \log N + N \log B)$ | $O(N + B)$ |
 | **Merge Sort** | Böl ve Yönet | $O(N \log N)$ | $O(N)$ |
+| **Çok Duraklı Tur** | En Yakın Komşu + Graf | $O(K^2 + K \cdot (V + E) \log V)$ | $O(V + K)$ |
 
-`Release` kipinde ve `BasketCapacity = 150` ile elde edilen doğrulama ölçümleri:
+`Release` kipinde (`Intel i9-13900H`, `.NET 9.0.321`) ve `BasketCapacity = 150` ile elde edilen doğrulama ölçümleri:
 
-| Ölçek ($N$) | Merge Sort | 0/1 Knapsack DP | Greedy FFD Kutu | Dijkstra Kare | A\* Kare | A\* Tasarrufu |
+| Ölçek ($N$) | Merge Sort | 0/1 Knapsack DP | Greedy FFD Kutu | Dijkstra Kare / Bellek | A\* Kare / Bellek | A\* Tasarrufu |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **100** | 0,04 ms | 0,05 ms | 16 | 55 | 20 | %63,6 |
-| **1.000** | 0,48 ms | 0,19 ms | 158 | 680 | 492 | %27,6 |
-| **5.000** | 2,49 ms | 0,72 ms | 798 | 3.569 | 2.285 | %36,0 |
-| **10.000** | 6,28 ms | 1,80 ms | 1.558 | 7.239 | 2.305 | %68,2 |
-| **50.000** | 35,59 ms | 8,14 ms | 7.837 | 36.740 | 14.995 | %59,2 |
+| **100** | 0,02 ms (2 KB) | 0,03 ms (3 KB) | 16 | 55 (3 KB) | 20 (3 KB) | %63,6 |
+| **1.000** | 0,25 ms (16 KB) | 0,10 ms (21 KB) | 158 | 680 (25 KB) | 492 (27 KB) | %27,6 |
+| **5.000** | 1,42 ms (79 KB) | 0,39 ms (94 KB) | 798 | 3.569 (117 KB) | 2.285 (127 KB) | %36,0 |
+| **10.000** | 2,97 ms (157 KB) | 0,84 ms (188 KB) | 1.558 | 7.239 (286 KB) | 2.305 (155 KB) | %68,2 |
+| **50.000** | 17,64 ms (782 KB) | 4,17 ms (925 KB) | 7.837 | 36.740 (1.332 KB) | 14.995 (922 KB) | %59,2 |
+
+---
+
+## Proje Raporu ve Dokümantasyon
+
+Yönerge (`BMT317_Algoritmalar_Donem_Projesi.pdf`) Madde 5, 6 ve 7 kapsamındaki ayrıntılı rapor, test verileri, deney koşulları ve hazır fonksiyon gerekçelendirmeleri için:
+- [docs/PROJE_RAPORU.md](docs/PROJE_RAPORU.md)
+- [docs/BMT317_Proje_Raporu.docx](docs/BMT317_Proje_Raporu.docx)
 
 ---
 
@@ -72,6 +85,9 @@ flowchart LR
 
 ```text
 ├── .github/workflows/ci.yml        # Windows .NET 9 CI derleme ve test hattı
+├── docs/
+│   ├── PROJE_RAPORU.md             # Yönerge uyumlu teknik rapor (Markdown)
+│   └── BMT317_Proje_Raporu.docx    # Yönerge uyumlu teslim raporu (Word)
 ├── AgvSimulator.sln                # Visual Studio çözümü (Başlangıç: AgvSimulator.App)
 ├── src/
 │   ├── AgvSimulator.Core/          # Veri yapıları, modeller, algoritmalar ve benchmark motoru
