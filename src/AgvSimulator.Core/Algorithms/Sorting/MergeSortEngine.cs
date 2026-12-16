@@ -9,6 +9,16 @@ namespace AgvSimulator.Core.Algorithms.Sorting;
 /// </summary>
 public static class MergeSortEngine
 {
+    internal readonly struct OrderUrgencyComparer : IComparer<OrderItem>
+    {
+        public int Compare(OrderItem? a, OrderItem? b) => CompareByUrgency(a!, b!);
+    }
+
+    internal readonly struct ComparisonComparer<T>(Comparison<T> comparison) : IComparer<T>
+    {
+        public int Compare(T? x, T? y) => comparison(x!, y!);
+    }
+
     public static SortResult SortOrdersByDeadline(IReadOnlyList<OrderItem> orders)
     {
         ArgumentNullException.ThrowIfNull(orders);
@@ -22,7 +32,7 @@ public static class MergeSortEngine
             copy[i] = orders[i];
         }
 
-        Sort(copy, CompareByUrgency, out long comparisons, out long mergeWrites);
+        Sort(copy, default(OrderUrgencyComparer), out long comparisons, out long mergeWrites);
 
         double elapsedMs = Stopwatch.GetElapsedTime(startTs).TotalMilliseconds;
         long allocAfter = GC.GetAllocatedBytesForCurrentThread();
@@ -46,16 +56,28 @@ public static class MergeSortEngine
         ArgumentNullException.ThrowIfNull(array);
         ArgumentNullException.ThrowIfNull(comparison);
 
+        Sort(array, new ComparisonComparer<T>(comparison), out comparisons, out writes);
+    }
+
+    internal static void Sort<T, TComparer>(T[] array, TComparer comparer, out long comparisons, out long writes)
+        where TComparer : IComparer<T>
+        => Sort(array, array.Length, comparer, out comparisons, out writes);
+
+    internal static void Sort<T, TComparer>(T[] array, int count, TComparer comparer, out long comparisons, out long writes)
+        where TComparer : IComparer<T>
+    {
+        ArgumentNullException.ThrowIfNull(array);
+
         comparisons = 0;
         writes = 0;
 
-        if (array.Length <= 1)
+        if (count <= 1)
         {
             return;
         }
 
-        var temp = new T[array.Length];
-        MergeSortRecursive(array, temp, 0, array.Length - 1, comparison, ref comparisons, ref writes);
+        var temp = new T[count];
+        MergeSortRecursive(array, temp, 0, count - 1, comparer, ref comparisons, ref writes);
     }
 
     private static int CompareByUrgency(OrderItem a, OrderItem b)
@@ -75,14 +97,14 @@ public static class MergeSortEngine
         return a.Id.CompareTo(b.Id);
     }
 
-    private static void MergeSortRecursive<T>(
+    private static void MergeSortRecursive<T, TComparer>(
         T[] array,
         T[] temp,
         int left,
         int right,
-        Comparison<T> comparison,
+        TComparer comparer,
         ref long comparisons,
-        ref long writes)
+        ref long writes) where TComparer : IComparer<T>
     {
         if (left >= right)
         {
@@ -90,27 +112,27 @@ public static class MergeSortEngine
         }
 
         int mid = left + ((right - left) >> 1);
-        MergeSortRecursive(array, temp, left, mid, comparison, ref comparisons, ref writes);
-        MergeSortRecursive(array, temp, mid + 1, right, comparison, ref comparisons, ref writes);
+        MergeSortRecursive(array, temp, left, mid, comparer, ref comparisons, ref writes);
+        MergeSortRecursive(array, temp, mid + 1, right, comparer, ref comparisons, ref writes);
 
         comparisons++;
-        if (comparison(array[mid], array[mid + 1]) <= 0)
+        if (comparer.Compare(array[mid], array[mid + 1]) <= 0)
         {
             return;
         }
 
-        Merge(array, temp, left, mid, right, comparison, ref comparisons, ref writes);
+        Merge(array, temp, left, mid, right, comparer, ref comparisons, ref writes);
     }
 
-    private static void Merge<T>(
+    private static void Merge<T, TComparer>(
         T[] array,
         T[] temp,
         int left,
         int mid,
         int right,
-        Comparison<T> comparison,
+        TComparer comparer,
         ref long comparisons,
-        ref long writes)
+        ref long writes) where TComparer : IComparer<T>
     {
         int i = left;
         int j = mid + 1;
@@ -120,7 +142,7 @@ public static class MergeSortEngine
         {
             comparisons++;
             // <= 0 ile sol yarıya öncelik vererek kararlı (stable) sıralamayı korur
-            if (comparison(array[i], array[j]) <= 0)
+            if (comparer.Compare(array[i], array[j]) <= 0)
             {
                 temp[k++] = array[i++];
             }

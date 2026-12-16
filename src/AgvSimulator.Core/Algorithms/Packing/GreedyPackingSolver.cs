@@ -1,7 +1,9 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Numerics;
 using AgvSimulator.Core.Algorithms.Sorting;
 using AgvSimulator.Core.Models;
+using AgvSimulator.Core.Services;
 
 namespace AgvSimulator.Core.Algorithms.Packing;
 
@@ -13,13 +15,15 @@ namespace AgvSimulator.Core.Algorithms.Packing;
 /// </summary>
 public static class GreedyPackingSolver
 {
-    private static readonly Comparison<OrderItem> DensityCompareWeight = (a, b) => CompareDensity(a, b, CapacityMode.WeightKg);
-    private static readonly Comparison<OrderItem> DensityCompareVolume = (a, b) => CompareDensity(a, b, CapacityMode.VolumeDesi);
-    private static readonly Comparison<OrderItem> DensityCompareCombined = (a, b) => CompareDensity(a, b, CapacityMode.CombinedUnit);
+    private readonly struct DensityComparer(CapacityMode mode) : IComparer<OrderItem>
+    {
+        public int Compare(OrderItem? a, OrderItem? b) => CompareDensity(a!, b!, mode);
+    }
 
-    private static readonly Comparison<OrderItem> FfdCompareWeight = (a, b) => CompareFfd(a, b, CapacityMode.WeightKg);
-    private static readonly Comparison<OrderItem> FfdCompareVolume = (a, b) => CompareFfd(a, b, CapacityMode.VolumeDesi);
-    private static readonly Comparison<OrderItem> FfdCompareCombined = (a, b) => CompareFfd(a, b, CapacityMode.CombinedUnit);
+    private readonly struct FfdComparer(CapacityMode mode) : IComparer<OrderItem>
+    {
+        public int Compare(OrderItem? a, OrderItem? b) => CompareFfd(a!, b!, mode);
+    }
 
     public static PackingResult SolveGreedyDensitySingleBasket(
         IReadOnlyList<OrderItem> items,
@@ -35,7 +39,8 @@ public static class GreedyPackingSolver
         long allocBefore = GC.GetAllocatedBytesForCurrentThread();
         long startTs = Stopwatch.GetTimestamp();
 
-        if (items.Count == 0 || capacity == 0)
+        int n = items.Count;
+        if (n == 0 || capacity == 0)
         {
             return PackingHelpers.CreateEmptyResult(
                 "Greedy (Öncelik/Yük)",
@@ -46,48 +51,61 @@ public static class GreedyPackingSolver
         }
 
         int wMax = capacity;
-        OrderItem[] sorted = PackingHelpers.CopyItems(items);
-        MergeSortEngine.Sort(sorted, GetDensityComparison(mode), out _, out _);
-
-        var selected = new List<OrderItem>();
-        int usedCap = 0;
-        int totalPriority = 0;
-        long totalValidInputCost = 0;
-
-        for (int i = 0; i < sorted.Length; i++)
+        OrderItem[] sorted = ArrayPool<OrderItem>.Shared.Rent(n);
+        try
         {
-            OrderItem item = sorted[i];
-            int cost = item.GetCapacityCost(mode);
-            if (cost > wMax)
+            for (int i = 0; i < n; i++)
             {
-                continue;
+                sorted[i] = items[i];
             }
 
-            totalValidInputCost += cost;
-            if (cost <= wMax - usedCap)
+            MergeSortEngine.Sort(sorted, n, new DensityComparer(mode), out _, out _);
+
+            var selected = new List<OrderItem>();
+            int usedCap = 0;
+            int totalPriority = 0;
+            long totalValidInputCost = 0;
+
+            for (int i = 0; i < n; i++)
             {
-                selected.Add(item);
-                usedCap += cost;
-                totalPriority += item.PriorityScore;
+                OrderItem item = sorted[i];
+                int cost = item.GetCapacityCost(mode);
+                if (cost > wMax)
+                {
+                    continue;
+                }
+
+                totalValidInputCost += cost;
+                if (cost <= wMax - usedCap)
+                {
+                    selected.Add(item);
+                    usedCap += cost;
+                    totalPriority += item.PriorityScore;
+                }
             }
+
+            double elapsedMs = Stopwatch.GetElapsedTime(startTs).TotalMilliseconds;
+            long allocAfter = GC.GetAllocatedBytesForCurrentThread();
+
+            return new PackingResult
+            {
+                AlgorithmName = "Greedy (Öncelik/Yük)",
+                Mode = mode,
+                BasketCapacity = wMax,
+                SelectedItems = selected,
+                TotalPriority = totalPriority,
+                UsedCapacity = usedCap,
+                AllBins = PackingHelpers.WrapSingleBasket(wMax, usedCap, totalPriority, selected),
+                TheoreticalMinBins = PackingHelpers.ComputeTheoreticalMinBins(totalValidInputCost, wMax),
+                ElapsedMilliseconds = elapsedMs,
+                AllocatedBytes = Math.Max(0, allocAfter - allocBefore)
+            };
         }
-
-        double elapsedMs = Stopwatch.GetElapsedTime(startTs).TotalMilliseconds;
-        long allocAfter = GC.GetAllocatedBytesForCurrentThread();
-
-        return new PackingResult
+        finally
         {
-            AlgorithmName = "Greedy (Öncelik/Yük)",
-            Mode = mode,
-            BasketCapacity = wMax,
-            SelectedItems = selected,
-            TotalPriority = totalPriority,
-            UsedCapacity = usedCap,
-            AllBins = PackingHelpers.WrapSingleBasket(wMax, usedCap, totalPriority, selected),
-            TheoreticalMinBins = PackingHelpers.ComputeTheoreticalMinBins(totalValidInputCost, wMax),
-            ElapsedMilliseconds = elapsedMs,
-            AllocatedBytes = Math.Max(0, allocAfter - allocBefore)
-        };
+            Array.Clear(sorted, 0, n);
+            ArrayPool<OrderItem>.Shared.Return(sorted);
+        }
     }
 
     /// <summary>
@@ -109,7 +127,8 @@ public static class GreedyPackingSolver
         long allocBefore = GC.GetAllocatedBytesForCurrentThread();
         long startTs = Stopwatch.GetTimestamp();
 
-        if (items.Count == 0 || capacity == 0)
+        int n = items.Count;
+        if (n == 0 || capacity == 0)
         {
             return PackingHelpers.CreateEmptyResult(
                 "Greedy FFD (Bin Packing)",
@@ -119,86 +138,99 @@ public static class GreedyPackingSolver
                 Math.Max(0, GC.GetAllocatedBytesForCurrentThread() - allocBefore));
         }
 
-        int wMax = capacity;
-        OrderItem[] sorted = PackingHelpers.CopyItems(items);
-        MergeSortEngine.Sort(sorted, GetFfdComparison(mode), out _, out _);
-
-        int leafCount = (int)BitOperations.RoundUpToPowerOf2((uint)sorted.Length);
-        int[] maxRemTree = new int[leafCount << 1];
-
-        var bins = new List<BinContainer>();
-        long totalValidInputCost = 0;
-
-        for (int i = 0; i < sorted.Length; i++)
+        if (n > (1 << 28))
         {
-            OrderItem item = sorted[i];
-            int cost = item.GetCapacityCost(mode);
-            if (cost > wMax)
-            {
-                continue;
-            }
-
-            totalValidInputCost += cost;
-
-            int targetBinIdx = FindFirstFitBin(maxRemTree, leafCount, cost);
-            if (targetBinIdx >= 0 && targetBinIdx < bins.Count)
-            {
-                BinContainer bin = bins[targetBinIdx];
-                bin.Items.Add(item);
-                bin.UsedCapacity += cost;
-                bin.TotalPriority += item.PriorityScore;
-                UpdateBinRemaining(maxRemTree, leafCount, targetBinIdx, bin.Capacity - bin.UsedCapacity);
-            }
-            else
-            {
-                int newIdx = bins.Count;
-                var newBin = new BinContainer
-                {
-                    BinIndex = newIdx + 1,
-                    Capacity = wMax,
-                    UsedCapacity = cost,
-                    TotalPriority = item.PriorityScore
-                };
-                newBin.Items.Add(item);
-                bins.Add(newBin);
-                UpdateBinRemaining(maxRemTree, leafCount, newIdx, wMax - cost);
-            }
+            throw new ArgumentOutOfRangeException(nameof(items), "Ürün sayısı segment ağacı indeks sınırını aşıyor.");
         }
 
-        BinContainer? firstBin = bins.Count > 0 ? bins[0] : null;
-        double elapsedMs = Stopwatch.GetElapsedTime(startTs).TotalMilliseconds;
-        long allocAfter = GC.GetAllocatedBytesForCurrentThread();
+        int wMax = capacity;
+        OrderItem[] sorted = ArrayPool<OrderItem>.Shared.Rent(n);
+        int leafCount = (int)BitOperations.RoundUpToPowerOf2((uint)n);
+        int treeSize = leafCount << 1;
+        int[] maxRemTree = ArrayPool<int>.Shared.Rent(treeSize);
 
-        return new PackingResult
+        try
         {
-            AlgorithmName = "Greedy FFD (Bin Packing)",
-            Mode = mode,
-            BasketCapacity = wMax,
-            SelectedItems = firstBin is not null ? new List<OrderItem>(firstBin.Items) : [],
-            TotalPriority = firstBin?.TotalPriority ?? 0,
-            UsedCapacity = firstBin?.UsedCapacity ?? 0,
-            AllBins = bins,
-            TheoreticalMinBins = PackingHelpers.ComputeTheoreticalMinBins(totalValidInputCost, wMax),
-            ElapsedMilliseconds = elapsedMs,
-            AllocatedBytes = Math.Max(0, allocAfter - allocBefore)
-        };
+            Array.Clear(maxRemTree, 0, treeSize);
+            for (int i = 0; i < n; i++)
+            {
+                sorted[i] = items[i];
+            }
+
+            MergeSortEngine.Sort(sorted, n, new FfdComparer(mode), out _, out _);
+
+            var bins = new List<BinContainer>(Math.Max(8, n / 8));
+            long totalValidInputCost = 0;
+
+            for (int i = 0; i < n; i++)
+            {
+                OrderItem item = sorted[i];
+                int cost = item.GetCapacityCost(mode);
+                if (cost > wMax)
+                {
+                    continue;
+                }
+
+                totalValidInputCost += cost;
+
+                int targetBinIdx = FindFirstFitBin(maxRemTree, leafCount, cost);
+                if (targetBinIdx >= 0 && targetBinIdx < bins.Count)
+                {
+                    BinContainer bin = bins[targetBinIdx];
+                    bin.Items.Add(item);
+                    bin.UsedCapacity += cost;
+                    bin.TotalPriority += item.PriorityScore;
+                    UpdateBinRemaining(maxRemTree, leafCount, targetBinIdx, bin.Capacity - bin.UsedCapacity);
+                }
+                else
+                {
+                    int newIdx = bins.Count;
+                    int estCap = Math.Clamp(wMax / Math.Max(1, cost), 4, 16);
+                    var binItems = new List<OrderItem>(estCap) { item };
+                    var newBin = new BinContainer
+                    {
+                        BinIndex = newIdx + 1,
+                        Capacity = wMax,
+                        UsedCapacity = cost,
+                        TotalPriority = item.PriorityScore,
+                        Items = binItems
+                    };
+                    bins.Add(newBin);
+                    UpdateBinRemaining(maxRemTree, leafCount, newIdx, wMax - cost);
+                }
+            }
+
+            BinContainer? firstBin = bins.Count > 0 ? bins[0] : null;
+            double elapsedMs = Stopwatch.GetElapsedTime(startTs).TotalMilliseconds;
+            long allocAfter = GC.GetAllocatedBytesForCurrentThread();
+
+            return new PackingResult
+            {
+                AlgorithmName = "Greedy FFD (Bin Packing)",
+                Mode = mode,
+                BasketCapacity = wMax,
+                SelectedItems = firstBin is not null ? new List<OrderItem>(firstBin.Items) : [],
+                TotalPriority = firstBin?.TotalPriority ?? 0,
+                UsedCapacity = firstBin?.UsedCapacity ?? 0,
+                AllBins = bins,
+                TheoreticalMinBins = PackingHelpers.ComputeTheoreticalMinBins(totalValidInputCost, wMax),
+                ElapsedMilliseconds = elapsedMs,
+                AllocatedBytes = Math.Max(0, allocAfter - allocBefore)
+            };
+        }
+        finally
+        {
+            Array.Clear(sorted, 0, n);
+            ArrayPool<OrderItem>.Shared.Return(sorted);
+            ArrayPool<int>.Shared.Return(maxRemTree);
+        }
     }
 
     public static (PackingResult Dp, PackingResult GreedyDensity, PackingResult GreedyFfd) ComputeComparison(
         IReadOnlyList<OrderItem> items,
         int capacity,
-        CapacityMode mode)
-    {
-        PackingResult dp = KnapsackDpSolver.SolveSingleBasket(items, capacity, mode);
-        PackingResult density = SolveGreedyDensitySingleBasket(items, capacity, mode);
-        PackingResult ffd = SolveFirstFitDecreasing(items, capacity, mode);
-
-        dp.OptimalityGapPercent = 0.0;
-        density.OptimalityGapPercent = ComputeGapPercent(dp.TotalPriority, density.TotalPriority);
-        ffd.OptimalityGapPercent = ComputeGapPercent(dp.TotalPriority, ffd.TotalPriority);
-
-        return (dp, density, ffd);
-    }
+        CapacityMode mode) =>
+        PackingComparisonService.ComputeComparison(items, capacity, mode);
 
     /// <summary>
     /// Doğrusal First-Fit taramasıyla birebir aynı ilk (en küçük indeksli) uygun kutuyu bulur;
@@ -231,23 +263,11 @@ public static class GreedyPackingSolver
         }
     }
 
-    private static Comparison<OrderItem> GetDensityComparison(CapacityMode mode) => mode switch
-    {
-        CapacityMode.WeightKg => DensityCompareWeight,
-        CapacityMode.VolumeDesi => DensityCompareVolume,
-        _ => DensityCompareCombined
-    };
-
-    private static Comparison<OrderItem> GetFfdComparison(CapacityMode mode) => mode switch
-    {
-        CapacityMode.WeightKg => FfdCompareWeight,
-        CapacityMode.VolumeDesi => FfdCompareVolume,
-        _ => FfdCompareCombined
-    };
-
     private static int CompareDensity(OrderItem a, OrderItem b, CapacityMode mode)
     {
-        int cmp = b.GetPriorityDensity(mode).CompareTo(a.GetPriorityDensity(mode));
+        int aCost = a.GetCapacityCost(mode);
+        int bCost = b.GetCapacityCost(mode);
+        int cmp = ((long)b.PriorityScore * aCost).CompareTo((long)a.PriorityScore * bCost);
         if (cmp != 0) return cmp;
         int prioCmp = b.PriorityScore.CompareTo(a.PriorityScore);
         return prioCmp != 0 ? prioCmp : a.Id.CompareTo(b.Id);
@@ -259,16 +279,5 @@ public static class GreedyPackingSolver
         if (costCmp != 0) return costCmp;
         int prioCmp = b.PriorityScore.CompareTo(a.PriorityScore);
         return prioCmp != 0 ? prioCmp : a.Id.CompareTo(b.Id);
-    }
-
-    private static double ComputeGapPercent(int optimalPriority, int actualPriority)
-    {
-        if (optimalPriority <= 0)
-        {
-            return 0.0;
-        }
-
-        double gap = (optimalPriority - actualPriority) * 100.0 / optimalPriority;
-        return Math.Round(Math.Max(0.0, gap), 2);
     }
 }

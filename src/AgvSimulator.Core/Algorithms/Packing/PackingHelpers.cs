@@ -2,9 +2,9 @@ using AgvSimulator.Core.Models;
 
 namespace AgvSimulator.Core.Algorithms.Packing;
 
-internal static class PackingHelpers
+public static class PackingHelpers
 {
-    public static PackingResult CreateEmptyResult(
+    internal static PackingResult CreateEmptyResult(
         string algorithmName,
         CapacityMode mode,
         int capacity,

@@ -11,7 +11,7 @@ public sealed class BinContainer
     public int Capacity { get; init; }
     public int UsedCapacity { get; set; }
     public int TotalPriority { get; set; }
-    public List<OrderItem> Items { get; } = [];
+    public List<OrderItem> Items { get; init; } = [];
 
     public double FillPercentage => Capacity > 0 ? Math.Round(UsedCapacity * 100.0 / Capacity, 1) : 0.0;
 }
@@ -29,7 +29,7 @@ public sealed class PackingResult
     public int UsedCapacity { get; init; }
     public List<BinContainer> AllBins { get; init; } = [];
     public int TheoreticalMinBins { get; init; }
-    public double OptimalityGapPercent { get; set; }
+    public double OptimalityGapPercent { get; internal set; }
     public double ElapsedMilliseconds { get; init; }
     public long AllocatedBytes { get; init; }
 

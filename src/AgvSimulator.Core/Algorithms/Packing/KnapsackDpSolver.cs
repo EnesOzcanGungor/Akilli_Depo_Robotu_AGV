@@ -11,15 +11,17 @@ namespace AgvSimulator.Core.Algorithms.Packing;
 /// </summary>
 public static class KnapsackDpSolver
 {
+    private const long MaxMatrixCells = 64_000_000;
+
     public static PackingResult SolveSingleBasket(
         IReadOnlyList<OrderItem> items,
         int capacity,
         CapacityMode mode)
     {
         ArgumentNullException.ThrowIfNull(items);
-        if (capacity < 0)
+        if (capacity < 0 || capacity == int.MaxValue)
         {
-            throw new ArgumentOutOfRangeException(nameof(capacity), "Sepet kapasitesi negatif olamaz.");
+            throw new ArgumentOutOfRangeException(nameof(capacity), "Sepet kapasitesi [0, int.MaxValue - 1] aralığında olmalıdır.");
         }
 
         long allocBefore = GC.GetAllocatedBytesForCurrentThread();
@@ -37,9 +39,16 @@ public static class KnapsackDpSolver
         }
 
         int wMax = capacity;
-        int stride = wMax + 1;
-        long totalCells = (long)n * stride;
+        long strideLong = (long)wMax + 1;
+        long totalCells = n * strideLong;
+        if (totalCells > MaxMatrixCells)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(capacity),
+                $"DP karar matrisi bellek sınırını aşıyor (N*W={totalCells:N0} > {MaxMatrixCells:N0}).");
+        }
 
+        int stride = (int)strideLong;
         int[] dp = new int[stride];
         ulong[] takeBits = new ulong[(totalCells + 63) >> 6];
         long totalValidInputCost = 0;

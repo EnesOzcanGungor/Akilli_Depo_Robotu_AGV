@@ -6,13 +6,39 @@ namespace AgvSimulator.Core.DataStructures;
 /// </summary>
 public sealed class BinaryMinHeap<T>
 {
-    private T[] _items;
-    private int _count;
-    private readonly Comparison<T> _comparison;
+    private readonly BinaryMinHeap<T, ComparisonComparer> _inner;
 
     public BinaryMinHeap(Comparison<T> comparison, int initialCapacity = 64)
     {
-        _comparison = comparison ?? throw new ArgumentNullException(nameof(comparison));
+        ArgumentNullException.ThrowIfNull(comparison);
+        _inner = new BinaryMinHeap<T, ComparisonComparer>(new ComparisonComparer(comparison), initialCapacity);
+    }
+
+    public int Count => _inner.Count;
+    public bool IsEmpty => _inner.IsEmpty;
+    public void Push(T item) => _inner.Push(item);
+    public T Pop() => _inner.Pop();
+    public T Peek() => _inner.Peek();
+    public void Clear() => _inner.Clear();
+
+    private readonly struct ComparisonComparer(Comparison<T> comparison) : IComparer<T>
+    {
+        public int Compare(T? x, T? y) => comparison(x!, y!);
+    }
+}
+
+/// <summary>
+/// Struct karşılaştırıcı ile delege çağrı yükünü ortadan kaldıran yüksek performanslı ikili minimum yığın.
+/// </summary>
+internal sealed class BinaryMinHeap<T, TComparer> where TComparer : IComparer<T>
+{
+    private T[] _items;
+    private int _count;
+    private readonly TComparer _comparer;
+
+    public BinaryMinHeap(TComparer comparer, int initialCapacity = 64)
+    {
+        _comparer = comparer;
         if (initialCapacity < 4)
         {
             initialCapacity = 4;
@@ -26,9 +52,6 @@ public sealed class BinaryMinHeap<T>
 
     public bool IsEmpty => _count == 0;
 
-    /// <summary>
-    /// Yığına yeni eleman ekler ve yukarı doğru yığın özelliğini korur. O(log N)
-    /// </summary>
     public void Push(T item)
     {
         if (_count == _items.Length)
@@ -41,9 +64,6 @@ public sealed class BinaryMinHeap<T>
         _count++;
     }
 
-    /// <summary>
-    /// En küçük elemanı yığından çıkarır ve döndürür. O(log N)
-    /// </summary>
     public T Pop()
     {
         if (_count == 0)
@@ -89,7 +109,7 @@ public sealed class BinaryMinHeap<T>
         {
             int parentIndex = (index - 1) >> 1;
             T parent = _items[parentIndex];
-            if (_comparison(target, parent) >= 0)
+            if (_comparer.Compare(target, parent) >= 0)
             {
                 break;
             }
@@ -114,13 +134,13 @@ public sealed class BinaryMinHeap<T>
             int bestChildIndex = leftIndex;
             T bestChild = _items[leftIndex];
 
-            if (rightIndex < _count && _comparison(_items[rightIndex], bestChild) < 0)
+            if (rightIndex < _count && _comparer.Compare(_items[rightIndex], bestChild) < 0)
             {
                 bestChildIndex = rightIndex;
                 bestChild = _items[rightIndex];
             }
 
-            if (_comparison(target, bestChild) <= 0)
+            if (_comparer.Compare(target, bestChild) <= 0)
             {
                 break;
             }

@@ -20,7 +20,7 @@ public sealed class OrderItem
     {
         CapacityMode.WeightKg => Math.Max(1, WeightKg),
         CapacityMode.VolumeDesi => Math.Max(1, VolumeDesi),
-        CapacityMode.CombinedUnit => Math.Max(1, (WeightKg + VolumeDesi + 1) / 2),
+        CapacityMode.CombinedUnit => (int)Math.Min(int.MaxValue, Math.Max(1L, ((long)WeightKg + VolumeDesi + 1) / 2)),
         _ => Math.Max(1, WeightKg)
     };
 
