@@ -58,11 +58,15 @@ public sealed class WarehouseGridCanvas : FrameworkElement
     private PathResult? _cachedPrimaryGeoResult;
     private int _cachedPrimaryGeoCount = -1;
     private double _cachedPrimaryGeoCellSize = -1;
+    private double _cachedPrimaryGeoOffsetX = double.NaN;
+    private double _cachedPrimaryGeoOffsetY = double.NaN;
     private StreamGeometry? _cachedPrimaryGeo;
 
     private PathResult? _cachedSecondaryGeoResult;
     private int _cachedSecondaryGeoCount = -1;
     private double _cachedSecondaryGeoCellSize = -1;
+    private double _cachedSecondaryGeoOffsetX = double.NaN;
+    private double _cachedSecondaryGeoOffsetY = double.NaN;
     private StreamGeometry? _cachedSecondaryGeo;
 
     private DrawingGroup? _cachedShelvesGroup;
@@ -70,6 +74,7 @@ public sealed class WarehouseGridCanvas : FrameworkElement
     private double _cachedShelvesCellSize = -1;
     private double _cachedShelvesW = -1;
     private double _cachedShelvesH = -1;
+    private double _cachedShelvesDpi = -1;
 
     private bool _isPainting;
     private bool _isRightErase;
@@ -145,11 +150,11 @@ public sealed class WarehouseGridCanvas : FrameworkElement
         base.OnMouseMove(e);
         Point pt = e.GetPosition(this);
         GridCoordinate? nextHover = TryGetCellAt(pt);
-        Cursor = nextHover.HasValue ? Cursors.Hand : Cursors.Arrow;
 
         if (nextHover != _hoveredCell)
         {
             _hoveredCell = nextHover;
+            Cursor = nextHover.HasValue ? Cursors.Hand : Cursors.Arrow;
             CellHovered?.Invoke(nextHover);
             InvalidateVisual();
         }
@@ -288,7 +293,8 @@ public sealed class WarehouseGridCanvas : FrameworkElement
         {
             StreamGeometry? secGeo = GetOrBuildPathGeometry(
                 SecondaryResult, SecondaryPathCount, offsetX, offsetY, cellSize,
-                ref _cachedSecondaryGeoResult, ref _cachedSecondaryGeoCount, ref _cachedSecondaryGeoCellSize, ref _cachedSecondaryGeo);
+                ref _cachedSecondaryGeoResult, ref _cachedSecondaryGeoCount, ref _cachedSecondaryGeoCellSize,
+                ref _cachedSecondaryGeoOffsetX, ref _cachedSecondaryGeoOffsetY, ref _cachedSecondaryGeo);
             if (secGeo is not null) dc.DrawGeometry(null, _cachedSecondaryPathPen, secGeo);
         }
 
@@ -297,7 +303,8 @@ public sealed class WarehouseGridCanvas : FrameworkElement
         {
             StreamGeometry? priGeo = GetOrBuildPathGeometry(
                 PrimaryResult, PrimaryPathCount, offsetX, offsetY, cellSize,
-                ref _cachedPrimaryGeoResult, ref _cachedPrimaryGeoCount, ref _cachedPrimaryGeoCellSize, ref _cachedPrimaryGeo);
+                ref _cachedPrimaryGeoResult, ref _cachedPrimaryGeoCount, ref _cachedPrimaryGeoCellSize,
+                ref _cachedPrimaryGeoOffsetX, ref _cachedPrimaryGeoOffsetY, ref _cachedPrimaryGeo);
             if (priGeo is not null) dc.DrawGeometry(null, _cachedPrimaryPathPen, priGeo);
         }
 
@@ -430,7 +437,8 @@ public sealed class WarehouseGridCanvas : FrameworkElement
             && ReferenceEquals(_cachedShelvesRef, TargetShelves)
             && Math.Abs(_cachedShelvesCellSize - cellSize) < 0.01
             && Math.Abs(_cachedShelvesW - ActualWidth) < 0.01
-            && Math.Abs(_cachedShelvesH - ActualHeight) < 0.01)
+            && Math.Abs(_cachedShelvesH - ActualHeight) < 0.01
+            && Math.Abs(_cachedShelvesDpi - dpi) < 0.01)
         {
             return;
         }
@@ -468,6 +476,7 @@ public sealed class WarehouseGridCanvas : FrameworkElement
         _cachedShelvesCellSize = cellSize;
         _cachedShelvesW = ActualWidth;
         _cachedShelvesH = ActualHeight;
+        _cachedShelvesDpi = dpi;
     }
 
     private static StreamGeometry? GetOrBuildPathGeometry(
@@ -479,6 +488,8 @@ public sealed class WarehouseGridCanvas : FrameworkElement
         ref PathResult? cachedResult,
         ref int cachedCount,
         ref double cachedCellSize,
+        ref double cachedOffsetX,
+        ref double cachedOffsetY,
         ref StreamGeometry? cachedGeo)
     {
         int limit = Math.Min(count, result.Path.Count);
@@ -490,7 +501,9 @@ public sealed class WarehouseGridCanvas : FrameworkElement
         if (cachedGeo is not null
             && ReferenceEquals(cachedResult, result)
             && cachedCount == limit
-            && Math.Abs(cachedCellSize - cellSize) < 0.01)
+            && Math.Abs(cachedCellSize - cellSize) < 0.01
+            && Math.Abs(cachedOffsetX - offsetX) < 0.01
+            && Math.Abs(cachedOffsetY - offsetY) < 0.01)
         {
             return cachedGeo;
         }
@@ -510,6 +523,8 @@ public sealed class WarehouseGridCanvas : FrameworkElement
         cachedResult = result;
         cachedCount = limit;
         cachedCellSize = cellSize;
+        cachedOffsetX = offsetX;
+        cachedOffsetY = offsetY;
         cachedGeo = geometry;
         return geometry;
     }

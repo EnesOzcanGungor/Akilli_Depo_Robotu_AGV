@@ -11,7 +11,7 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="204"/>
+            <ColumnDefinition Width="192"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
@@ -36,7 +36,7 @@
                 </Border>
 
                 <StackPanel VerticalAlignment="Top">
-                    <TextBlock Text="MODÜLLER" FontSize="10" FontWeight="Bold" Foreground="#64748B" Margin="4,0,0,6"/>
+                    <TextBlock Text="MODÜLLER" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" Margin="4,0,0,6"/>
                     <RadioButton Style="{StaticResource NavRadioStyle}"
                                  GroupName="MainSections"
                                  IsChecked="{Binding IsRouteSection, Mode=TwoWay}"
@@ -87,9 +87,9 @@
             <!-- ========================================================= -->
             <Grid Grid.Row="1" Visibility="{Binding IsRouteSection, Converter={StaticResource BoolToVis}}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="240"/>
+                    <ColumnDefinition Width="224"/>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="264"/>
+                    <ColumnDefinition Width="244"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- SOL HARİTA & ÇALIŞTIRMA KONTROLLERİ -->
@@ -118,14 +118,14 @@
 
                             <TextBlock Text="ROTA VE TUR ALGORİTMASI" Style="{StaticResource SectionTitleStyle}"/>
                             <CheckBox IsChecked="{Binding UseHeldKarpTour}"
-                                      Content="Held-Karp DP Turu (K≤12)"
-                                      ToolTip="Açıkken K ≤ 12 rafta tam optimal tur (O(K²·2^K)) hesaplar; K > 12 durumunda otomatik Nearest Neighbor + 2-Opt'a geçer."
+                                      Content="Held-Karp Turu (K≤12)"
+                                      ToolTip="Açıkken K ≤ 12 rafta tam optimal tur (O(K²·2^K)) hesaplar; K > 12 durumunda otomatik Nearest Neighbor'a geçer."
                                       Margin="0,0,0,10"/>
 
                             <Button Content="Dijkstra vs. A* Kıyasla" Style="{StaticResource PrimaryActionButton}"
                                     IsEnabled="{Binding CanStartBenchmark}"
                                     Click="OnComparePathfindingClick" Margin="0,0,0,6"/>
-                            <Button Content="Tam AGV Görevi (Çok Durak)" Style="{StaticResource SecondaryActionButton}"
+                            <Button Content="Tam AGV Görevi (Çoklu)" Style="{StaticResource SecondaryActionButton}"
                                     IsEnabled="{Binding CanStartBenchmark}"
                                     Click="OnRunFullMissionClick" Margin="0,0,0,6"/>
 
@@ -189,6 +189,10 @@
                             <StackPanel Orientation="Horizontal" Margin="0,0,10,2">
                                 <Border Width="11" Height="11" CornerRadius="2" Background="#1E3A5F" BorderBrush="#60A5FA" BorderThickness="1" Margin="0,0,4,0"/>
                                 <TextBlock Text="Raf" FontSize="11" Foreground="{StaticResource TextMutedBrush}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,10,2">
+                                <Border Width="11" Height="11" CornerRadius="2" Background="#141A22" BorderBrush="#FACC15" BorderThickness="1.5" Margin="0,0,4,0"/>
+                                <TextBlock Text="Hedef Durak" FontSize="11" Foreground="{StaticResource TextMutedBrush}"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,10,2">
                                 <Border Width="11" Height="11" CornerRadius="2" Background="#5C431C" Margin="0,0,4,0"/>
@@ -318,18 +322,21 @@
                     <WrapPanel VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,14,2">
                             <TextBlock Text="Sipariş" FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <ComboBox Width="76" ItemsSource="{Binding OrderCountOptions}" SelectedItem="{Binding SelectedOrderCount}"/>
+                            <ComboBox Width="76" ItemsSource="{Binding OrderCountOptions}" SelectedItem="{Binding SelectedOrderCount}"
+                                      AutomationProperties.Name="Sipariş Adedi"/>
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,14,2">
                             <TextBlock Text="Kısıt" FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <ComboBox Width="134" ItemsSource="{Binding CapacityModeNames}" SelectedIndex="{Binding SelectedCapacityModeIndex}"/>
+                            <ComboBox Width="134" ItemsSource="{Binding CapacityModeNames}" SelectedIndex="{Binding SelectedCapacityModeIndex}"
+                                      AutomationProperties.Name="Kapasite Kısıtı Türü"/>
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,16,2">
                             <TextBlock Text="Kapasite" FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                             <Slider Width="116" Minimum="50" Maximum="400" TickFrequency="10" IsSnapToTickEnabled="True"
-                                    Value="{Binding BasketCapacity}"/>
+                                    Value="{Binding BasketCapacity}"
+                                    AutomationProperties.Name="AGV Sepet Kapasitesi"/>
                             <TextBlock Text="{Binding BasketCapacity}" Width="34" TextAlignment="Right"
                                        FontSize="12" FontWeight="Bold" Foreground="{StaticResource PrimarySoftTextBrush}"
                                        VerticalAlignment="Center" Margin="4,0,0,0" Typography.NumeralAlignment="Tabular"/>
@@ -363,21 +370,21 @@
                 <Grid Grid.Row="2">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="332"/>
+                        <ColumnDefinition Width="304"/>
                     </Grid.ColumnDefinitions>
 
                     <DataGrid Grid.Column="0" ItemsSource="{Binding OrderRows}" Margin="0,0,10,0">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Kod" Binding="{Binding Code}" Width="72"/>
-                            <DataGridTextColumn Header="Ürün" Binding="{Binding ProductName}" Width="*"/>
-                            <DataGridTextColumn Header="Süre" Binding="{Binding DeadlineMinutes}" Width="54" ElementStyle="{StaticResource RightAlignedNumericCellStyle}"/>
-                            <DataGridTextColumn Header="Öncelik" Binding="{Binding PriorityScore}" Width="64" ElementStyle="{StaticResource RightAlignedNumericCellStyle}"/>
-                            <DataGridTextColumn Header="Ağ." Binding="{Binding WeightKg}" Width="46" ElementStyle="{StaticResource RightAlignedNumericCellStyle}"/>
-                            <DataGridTextColumn Header="Hacim" Binding="{Binding VolumeDesi}" Width="54" ElementStyle="{StaticResource RightAlignedNumericCellStyle}"/>
-                            <DataGridTextColumn Header="Raf" Binding="{Binding ShelfText}" Width="62" ElementStyle="{StaticResource CenterAlignedCellStyle}"/>
-                            <DataGridTextColumn Header="DP" Binding="{Binding DpSelectedText}" Width="62" ElementStyle="{StaticResource CenterAlignedCellStyle}"/>
-                            <DataGridTextColumn Header="Greedy" Binding="{Binding GreedyDensityText}" Width="62" ElementStyle="{StaticResource CenterAlignedCellStyle}"/>
-                            <DataGridTextColumn Header="FFD" Binding="{Binding FfdBinText}" Width="56" ElementStyle="{StaticResource CenterAlignedCellStyle}"/>
+                            <DataGridTextColumn Header="Kod" Binding="{Binding Code}" Width="68"/>
+                            <DataGridTextColumn Header="Ürün" Binding="{Binding ProductName}" Width="*" MinWidth="136"/>
+                            <DataGridTextColumn Header="Süre" Binding="{Binding DeadlineMinutes}" Width="48" ElementStyle="{StaticResource RightAlignedNumericCellStyle}"/>
+                            <DataGridTextColumn Header="Öncelik" Binding="{Binding PriorityScore}" Width="56" ElementStyle="{StaticResource RightAlignedNumericCellStyle}"/>
+                            <DataGridTextColumn Header="Ağ." Binding="{Binding WeightKg}" Width="42" ElementStyle="{StaticResource RightAlignedNumericCellStyle}"/>
+                            <DataGridTextColumn Header="Hacim" Binding="{Binding VolumeDesi}" Width="50" ElementStyle="{StaticResource RightAlignedNumericCellStyle}"/>
+                            <DataGridTextColumn Header="Raf" Binding="{Binding ShelfText}" Width="56" ElementStyle="{StaticResource CenterAlignedCellStyle}"/>
+                            <DataGridTextColumn Header="DP" Binding="{Binding DpSelectedText}" Width="56" ElementStyle="{StaticResource CenterAlignedCellStyle}"/>
+                            <DataGridTextColumn Header="Greedy" Binding="{Binding GreedyDensityText}" Width="56" ElementStyle="{StaticResource CenterAlignedCellStyle}"/>
+                            <DataGridTextColumn Header="FFD" Binding="{Binding FfdBinText}" Width="50" ElementStyle="{StaticResource CenterAlignedCellStyle}"/>
                         </DataGrid.Columns>
                     </DataGrid>
 
@@ -493,7 +500,8 @@
                             </Grid.ColumnDefinitions>
 
                             <TextBlock Grid.Column="0" Text="Grafik" FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <ComboBox Grid.Column="1" ItemsSource="{Binding ChartModeOptions}" SelectedIndex="{Binding SelectedChartModeIndex}" Margin="0,0,10,0"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding ChartModeOptions}" SelectedIndex="{Binding SelectedChartModeIndex}"
+                                      AutomationProperties.Name="Performans Grafiği Metriği" Margin="0,0,10,0"/>
 
                             <!-- Görselleştirme Modu Segmented Control -->
                             <Border Grid.Column="2" Background="#141A22" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5" Padding="2" Margin="0,0,14,0">
@@ -551,13 +559,13 @@
                     <TabItem Header="Teorik Karmaşıklık (Big-O — 8 Algoritma)">
                         <DataGrid ItemsSource="{Binding ComplexityRows}" BorderThickness="0">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Algoritma" Binding="{Binding Algorithm}" Width="185"/>
-                                <DataGridTextColumn Header="Paradigma" Binding="{Binding Paradigm}" Width="140"/>
-                                <DataGridTextColumn Header="En İyi" Binding="{Binding BestTime}" Width="115"/>
-                                <DataGridTextColumn Header="Ortalama" Binding="{Binding AverageTime}" Width="115"/>
-                                <DataGridTextColumn Header="En Kötü" Binding="{Binding WorstTime}" Width="115"/>
-                                <DataGridTextColumn Header="Bellek" Binding="{Binding SpaceComplexity}" Width="95"/>
-                                <DataGridTextColumn Header="Açıklama" Binding="{Binding Notes}" Width="*"/>
+                                <DataGridTextColumn Header="Algoritma" Binding="{Binding Algorithm}" Width="175" ElementStyle="{StaticResource WrappingCellTextStyle}"/>
+                                <DataGridTextColumn Header="Paradigma" Binding="{Binding Paradigm}" Width="150" ElementStyle="{StaticResource WrappingCellTextStyle}"/>
+                                <DataGridTextColumn Header="En İyi" Binding="{Binding BestTime}" Width="115" ElementStyle="{StaticResource WrappingCellTextStyle}"/>
+                                <DataGridTextColumn Header="Ortalama" Binding="{Binding AverageTime}" Width="115" ElementStyle="{StaticResource WrappingCellTextStyle}"/>
+                                <DataGridTextColumn Header="En Kötü" Binding="{Binding WorstTime}" Width="125" ElementStyle="{StaticResource WrappingCellTextStyle}"/>
+                                <DataGridTextColumn Header="Bellek" Binding="{Binding SpaceComplexity}" Width="100" ElementStyle="{StaticResource WrappingCellTextStyle}"/>
+                                <DataGridTextColumn Header="Açıklama" Binding="{Binding Notes}" Width="*" ElementStyle="{StaticResource WrappingCellTextStyle}"/>
                             </DataGrid.Columns>
                         </DataGrid>
                     </TabItem>

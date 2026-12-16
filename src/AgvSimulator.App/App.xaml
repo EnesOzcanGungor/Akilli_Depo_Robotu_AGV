@@ -68,6 +68,12 @@
             <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
         </Style>
 
+        <Style x:Key="WrappingCellTextStyle" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Padding" Value="2,2"/>
+        </Style>
+
         <!-- KAYDIRMA ÇUBUĞU (KOYU TEMA, 8PX) -->
         <Style TargetType="ScrollBar">
             <Setter Property="Stylus.IsPressAndHoldEnabled" Value="False"/>
@@ -329,6 +335,8 @@
         <Style x:Key="SegmentedToggleStyle" TargetType="RadioButton">
             <Setter Property="Foreground" Value="#94A3B8"/>
             <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,4"/>
             <Setter Property="FontSize" Value="11.5"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -338,6 +346,8 @@
                     <ControlTemplate TargetType="RadioButton">
                         <Border x:Name="Bd"
                                 Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="4"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -350,6 +360,9 @@
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#2563EB"/>
                                 <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#93C5FD"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -464,6 +477,9 @@
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#451A1A"/>
                             </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="#FCA5A5"/>
+                            </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Background" Value="#181E27"/>
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="#232B38"/>
@@ -561,6 +577,10 @@
                                                         <Setter TargetName="ThumbGrip" Property="Background" Value="#FFFFFF"/>
                                                         <Setter TargetName="ThumbGrip" Property="BorderBrush" Value="#60A5FA"/>
                                                     </Trigger>
+                                                    <DataTrigger Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
+                                                        <Setter TargetName="ThumbGrip" Property="BorderBrush" Value="#93C5FD"/>
+                                                        <Setter TargetName="ThumbGrip" Property="Background" Value="#FFFFFF"/>
+                                                    </DataTrigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
                                         </Thumb.Template>
@@ -649,8 +669,8 @@
                                     <ControlTemplate TargetType="ToggleButton">
                                         <Border x:Name="Bd"
                                                 Background="#141A22"
-                                                BorderBrush="#344054"
-                                                BorderThickness="1"
+                                                BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                BorderThickness="{Binding BorderThickness, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                                 CornerRadius="5">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
@@ -703,7 +723,13 @@
                             </Popup>
                         </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="BorderBrush" Value="#4E5F7A"/>
+                            </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter Property="BorderBrush" Value="#3B82F6"/>
+                            </Trigger>
+                            <Trigger Property="IsDropDownOpen" Value="True">
                                 <Setter Property="BorderBrush" Value="#3B82F6"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">

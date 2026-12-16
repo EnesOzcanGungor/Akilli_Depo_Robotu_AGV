@@ -576,10 +576,7 @@ public sealed class MainViewModel : ViewModelBase
         if (IsBenchmarkRunning) return;
         StopAnimation();
 
-        SortResult sorted = MergeSortEngine.SortOrdersByDeadline(_orders);
-        SortResult quickRes = QuickSortEngine.SortOrdersByDeadline(_orders);
-        _orders = sorted.SortedItems;
-        UpdateSortingSummary(sorted, quickRes);
+        ExecuteDualOrderSort();
 
         var (dpCmp, densityCmp, ffdCmp) = PackingComparisonService.ComputeComparison(
             _orders, BasketCapacity, CurrentCapacityMode);
@@ -606,7 +603,7 @@ public sealed class MainViewModel : ViewModelBase
         _activeTargetShelves = aStarTour.OrderedStops;
         StartAnimation(aStarTour, primaryIsAStar: true, secondary: dijkstraTour);
 
-        string tourModeText = UseHeldKarpTour && aStarTour.OrderedStops.Count <= MultiStopTourPlanner.MaxHeldKarpStops
+        string tourModeText = aStarTour.AlgorithmName.Contains("Held-Karp", StringComparison.Ordinal)
             ? "Held-Karp DP"
             : "En Yakın Komşu";
 
@@ -695,10 +692,7 @@ public sealed class MainViewModel : ViewModelBase
     public void SortOrdersWithMergeSort()
     {
         if (IsBenchmarkRunning) return;
-        SortResult mergeRes = MergeSortEngine.SortOrdersByDeadline(_orders);
-        SortResult quickRes = QuickSortEngine.SortOrdersByDeadline(_orders);
-        _orders = mergeRes.SortedItems;
-        UpdateSortingSummary(mergeRes, quickRes);
+        ExecuteDualOrderSort();
         ClearPackingSummaries();
         RefreshOrderDisplays(null, null, null);
     }
@@ -706,14 +700,19 @@ public sealed class MainViewModel : ViewModelBase
     public void SortAndComparePacking()
     {
         if (IsBenchmarkRunning) return;
-        SortResult mergeRes = MergeSortEngine.SortOrdersByDeadline(_orders);
-        SortResult quickRes = QuickSortEngine.SortOrdersByDeadline(_orders);
-        _orders = mergeRes.SortedItems;
-        UpdateSortingSummary(mergeRes, quickRes);
+        ExecuteDualOrderSort();
 
         var (dp, density, ffd) = PackingComparisonService.ComputeComparison(_orders, BasketCapacity, CurrentCapacityMode);
         UpdatePackingCards(dp, density, ffd);
         RefreshOrderDisplays(dp, density, ffd);
+    }
+
+    private void ExecuteDualOrderSort()
+    {
+        SortResult mergeRes = MergeSortEngine.SortOrdersByDeadline(_orders);
+        SortResult quickRes = QuickSortEngine.SortOrdersByDeadline(_orders);
+        _orders = mergeRes.SortedItems;
+        UpdateSortingSummary(mergeRes, quickRes);
     }
 
     public async Task RunBenchmarkAsync()
@@ -807,6 +806,7 @@ public sealed class MainViewModel : ViewModelBase
     {
         _isClosing = true;
         _animTimer.Stop();
+        _animTimer.Tick -= OnAnimationTick;
         _benchmarkCts?.Cancel();
     }
 

@@ -217,7 +217,7 @@ public sealed class PerformanceChartCanvas : FrameworkElement
             legendX += itemW;
         }
 
-        double topPad = legendY + 24;
+        double topPad = legendY + 36;
         double bottomPad = 34;
 
         // 2. Y-ekseni ölçeği ve dinamik leftPad hesaplama
