@@ -1,3 +1,5 @@
+using AgvSimulator.Core.Algorithms.Packing;
+
 namespace AgvSimulator.Core.Models;
 
 /// <summary>
@@ -10,10 +12,16 @@ public sealed class BenchmarkScaleEntry
     public int GridCols { get; init; }
     public int GridCellCount => GridRows * GridCols;
 
-    // Sıralama (Merge Sort)
+    // Sıralama (Merge Sort vs Quick Sort)
     public double MergeSortMs { get; init; }
     public long MergeSortComparisons { get; init; }
+    public long MergeSortWrites { get; init; }
     public long MergeSortMemoryKb { get; init; }
+
+    public double QuickSortMs { get; init; }
+    public long QuickSortComparisons { get; init; }
+    public long QuickSortWrites { get; init; }
+    public long QuickSortMemoryKb { get; init; }
 
     // Yükleme (0/1 Knapsack DP vs Greedy vs FFD)
     public double KnapsackDpMs { get; init; }
@@ -57,6 +65,7 @@ public sealed class BenchmarkReport
 {
     public DateTime GeneratedAt { get; init; } = DateTime.Now;
     public int BasketCapacity { get; init; }
+    public CapacityMode Mode { get; init; }
     public List<BenchmarkScaleEntry> Entries { get; init; } = [];
 }
 

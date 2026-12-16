@@ -5,6 +5,8 @@ namespace AgvSimulator.Core.Models;
 /// </summary>
 public sealed class WarehouseGrid
 {
+    public const long MaxCells = 10_000_000;
+
     public int Rows { get; }
     public int Cols { get; }
     public CellType[,] Cells { get; }
@@ -14,9 +16,9 @@ public sealed class WarehouseGrid
 
     public WarehouseGrid(int rows, int cols)
     {
-        if (rows < 3 || cols < 3)
+        if (rows < 3 || cols < 3 || (long)rows * cols > MaxCells)
         {
-            throw new ArgumentOutOfRangeException(nameof(rows), "Izgara en az 3x3 boyutunda olmalıdır.");
+            throw new ArgumentOutOfRangeException(nameof(rows), $"Izgara en az 3x3 ve en fazla {MaxCells:N0} hücre olmalıdır.");
         }
 
         Rows = rows;
@@ -35,7 +37,7 @@ public sealed class WarehouseGrid
     public void SetCell(int row, int col, CellType type)
     {
         var coord = new GridCoordinate(row, col);
-        if (!InBounds(coord) || coord == Start || coord == Goal)
+        if (!InBounds(coord) || coord == Start || coord == Goal || Cells[row, col] == type)
         {
             return;
         }
@@ -91,6 +93,21 @@ public sealed class WarehouseGrid
         }
 
         return true;
+    }
+
+    public bool HasAnyShelf()
+    {
+        for (int r = 0; r < Rows; r++)
+        {
+            for (int c = 0; c < Cols; c++)
+            {
+                if (Cells[r, c] == CellType.Shelf)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public List<GridCoordinate> GetShelfCoordinates()
@@ -149,6 +166,10 @@ public sealed class WarehouseGrid
     /// </summary>
     public static WarehouseGrid CreateStandardEcommerceMap(int rows = 26, int cols = 40)
     {
+        if (rows < 24 || cols < 32)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rows), "Standart şablon en az 24x32 boyutunda olmalıdır.");
+        }
         var grid = new WarehouseGrid(rows, cols);
         AddOuterWalls(grid);
 
@@ -204,6 +225,10 @@ public sealed class WarehouseGrid
     /// </summary>
     public static WarehouseGrid CreateCongestedCorridorsMap(int rows = 26, int cols = 40)
     {
+        if (rows < 24 || cols < 32)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rows), "Yoğun koridor şablonu en az 24x32 boyutunda olmalıdır.");
+        }
         var grid = new WarehouseGrid(rows, cols);
         AddOuterWalls(grid);
 
@@ -248,6 +273,10 @@ public sealed class WarehouseGrid
     /// </summary>
     public static WarehouseGrid CreateMazeStressMap(int rows = 26, int cols = 40)
     {
+        if (rows < 12 || cols < 16)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rows), "Labirent şablonu en az 12x16 boyutunda olmalıdır.");
+        }
         var grid = new WarehouseGrid(rows, cols);
         AddOuterWalls(grid);
 
@@ -339,7 +368,7 @@ public sealed class WarehouseGrid
             PruneUnreachableShelves(grid, start);
         }
 
-        if (grid.GetShelfCoordinates().Count == 0 && rows >= 4 && cols >= 4)
+        if (!grid.HasAnyShelf() && rows >= 4 && cols >= 4)
         {
             grid.Cells[start.Row, Math.Min(cols - 2, start.Col + 1)] = CellType.Empty;
             grid.Cells[Math.Min(rows - 2, start.Row + 1), start.Col] = CellType.Shelf;

@@ -30,7 +30,13 @@ public static class BenchmarkRunner
         IProgress<BenchmarkProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        Warmup();
+        if (basketCapacity < 0 || basketCapacity == int.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(basketCapacity), "Sepet kapasitesi geçerli aralıkta olmalıdır.");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        Warmup(mode, cancellationToken);
 
         var entries = new List<BenchmarkScaleEntry>(DefaultScales.Length);
         int total = DefaultScales.Length;
@@ -47,7 +53,8 @@ public static class BenchmarkRunner
                 total,
                 $"Ölçek N = {n:N0} (Izgara {rows}x{cols}) çalıştırılıyor..."));
 
-            BenchmarkScaleEntry entry = RunSingleScale(n, rows, cols, i, basketCapacity, mode);
+            ForceGcIsolation();
+            BenchmarkScaleEntry entry = RunSingleScale(n, rows, cols, i, basketCapacity, mode, cancellationToken);
             entries.Add(entry);
         }
 
@@ -57,6 +64,7 @@ public static class BenchmarkRunner
         {
             GeneratedAt = DateTime.Now,
             BasketCapacity = basketCapacity,
+            Mode = mode,
             Entries = entries
         };
     }
@@ -67,11 +75,18 @@ public static class BenchmarkRunner
         int cols,
         int seedOffset,
         int basketCapacity,
-        CapacityMode mode)
+        CapacityMode mode,
+        CancellationToken cancellationToken)
     {
         double mergeMs;
         long mergeComp;
+        long mergeWrites;
         long mergeMemKb;
+
+        double quickMs;
+        long quickComp;
+        long quickWrites;
+        long quickMemKb;
 
         double dpMs;
         long dpMemKb;
@@ -91,13 +106,23 @@ public static class BenchmarkRunner
 
         {
             List<OrderItem> orders = DatasetGenerator.CreateOrders(n, grid: null, seed: 1000 + seedOffset);
-            SortResult sortRes = MergeSortEngine.SortOrdersByDeadline(orders);
+            cancellationToken.ThrowIfCancellationRequested();
 
+            SortResult sortRes = MergeSortEngine.SortOrdersByDeadline(orders);
             mergeMs = Math.Round(sortRes.ElapsedMilliseconds, 3);
             mergeComp = sortRes.Comparisons;
+            mergeWrites = sortRes.MergeWrites;
             mergeMemKb = PackingHelpers.BytesToKb(sortRes.AllocatedBytes);
 
-            var (dpRes, densityRes, ffdRes) = GreedyPackingSolver.ComputeComparison(
+            cancellationToken.ThrowIfCancellationRequested();
+            SortResult quickRes = QuickSortEngine.SortOrdersByDeadline(orders);
+            quickMs = Math.Round(quickRes.ElapsedMilliseconds, 3);
+            quickComp = quickRes.Comparisons;
+            quickWrites = quickRes.MergeWrites;
+            quickMemKb = PackingHelpers.BytesToKb(quickRes.AllocatedBytes);
+
+            cancellationToken.ThrowIfCancellationRequested();
+            var (dpRes, densityRes, ffdRes) = PackingComparisonService.ComputeComparison(
                 sortRes.SortedItems,
                 basketCapacity,
                 mode);
@@ -119,8 +144,14 @@ public static class BenchmarkRunner
             minBins = ffdRes.TheoreticalMinBins;
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         WarehouseGrid grid = WarehouseGrid.CreateRandomBenchmarkMap(rows, cols, seed: 2000 + seedOffset);
+
+        ForceGcIsolation();
         PathResult dijkstraRes = DijkstraPathfinder.FindShortestPath(grid, grid.Start, grid.Goal);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        ForceGcIsolation();
         PathResult astarRes = AStarPathfinder.FindShortestPath(grid, grid.Start, grid.Goal);
 
         return new BenchmarkScaleEntry
@@ -130,7 +161,12 @@ public static class BenchmarkRunner
             GridCols = cols,
             MergeSortMs = mergeMs,
             MergeSortComparisons = mergeComp,
+            MergeSortWrites = mergeWrites,
             MergeSortMemoryKb = mergeMemKb,
+            QuickSortMs = quickMs,
+            QuickSortComparisons = quickComp,
+            QuickSortWrites = quickWrites,
+            QuickSortMemoryKb = quickMemKb,
             KnapsackDpMs = dpMs,
             KnapsackDpMemoryKb = dpMemKb,
             KnapsackDpPriority = dpPrio,
@@ -158,16 +194,18 @@ public static class BenchmarkRunner
     public static void ExportToCsv(BenchmarkReport report, string filePath)
     {
         ArgumentNullException.ThrowIfNull(report);
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
         var sb = new StringBuilder();
         sb.AppendLine(
-            "Olcek_N;Izgara_Boyutu;Hucre_Sayisi;" +
-            "MergeSort_ms;MergeSort_Karsilastirma;MergeSort_KB;" +
+            "Olcek_N;Izgara_Boyutu;Hucre_Sayisi;Kapasite;Kisit_Modu;" +
+            "MergeSort_ms;MergeSort_Karsilastirma;MergeSort_Yazma;MergeSort_KB;" +
+            "QuickSort_ms;QuickSort_Karsilastirma;QuickSort_Yazma;QuickSort_KB;" +
             "KnapsackDP_ms;KnapsackDP_KB;KnapsackDP_Puan;" +
             "GreedyDensity_ms;GreedyDensity_KB;GreedyDensity_Puan;GreedyDensity_Gap_Yuzde;" +
             "GreedyFFD_ms;GreedyFFD_KB;GreedyFFD_IlkSepet_Puan;GreedyFFD_Gap_Yuzde;GreedyFFD_KutuSayisi;Teorik_Min_Kutu;" +
             "Dijkstra_ms;Dijkstra_KB;Dijkstra_TarananKare;Dijkstra_Maliyet;" +
-            "AStar_ms;AStar_KB;AStar_TarananKare;AStar_Maliyet;AStar_Azalma_Yuzde");
+            "AStar_ms;AStar_KB;AStar_TarananKare;AStar_Maliyet;Maliyet_Esit;AStar_Azalma_Yuzde");
 
         CultureInfo inv = CultureInfo.InvariantCulture;
         foreach (BenchmarkScaleEntry e in report.Entries)
@@ -176,9 +214,16 @@ public static class BenchmarkRunner
                 e.ScaleN,
                 $"{e.GridRows}x{e.GridCols}",
                 e.GridCellCount,
+                report.BasketCapacity,
+                report.Mode,
                 e.MergeSortMs.ToString(inv),
                 e.MergeSortComparisons,
+                e.MergeSortWrites,
                 e.MergeSortMemoryKb,
+                e.QuickSortMs.ToString(inv),
+                e.QuickSortComparisons,
+                e.QuickSortWrites,
+                e.QuickSortMemoryKb,
                 e.KnapsackDpMs.ToString(inv),
                 e.KnapsackDpMemoryKb,
                 e.KnapsackDpPriority,
@@ -200,13 +245,14 @@ public static class BenchmarkRunner
                 e.AStarMemoryKb,
                 e.AStarVisitedNodes,
                 e.AStarCost,
+                e.PathCostsMatch,
                 e.AStarNodeReductionPercent.ToString(inv)));
         }
 
         File.WriteAllText(filePath, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
     }
 
-    private static void Warmup()
+    private static void Warmup(CapacityMode mode, CancellationToken cancellationToken)
     {
         List<OrderItem> warmOrders = DatasetGenerator.CreateOrders(128, seed: 1);
         WarehouseGrid warmGrid = WarehouseGrid.CreateRandomBenchmarkMap(16, 16, seed: 1);
@@ -214,12 +260,19 @@ public static class BenchmarkRunner
         // Tier-1 JIT ısınması için yeterli iterasyon çalıştır
         for (int i = 0; i < 35; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             SortResult sorted = MergeSortEngine.SortOrdersByDeadline(warmOrders);
-            _ = GreedyPackingSolver.ComputeComparison(sorted.SortedItems, 80, CapacityMode.WeightKg);
+            _ = QuickSortEngine.SortOrdersByDeadline(warmOrders);
+            _ = PackingComparisonService.ComputeComparison(sorted.SortedItems, 80, mode);
             _ = DijkstraPathfinder.FindShortestPath(warmGrid, warmGrid.Start, warmGrid.Goal);
             _ = AStarPathfinder.FindShortestPath(warmGrid, warmGrid.Start, warmGrid.Goal);
         }
 
+        ForceGcIsolation();
+    }
+
+    private static void ForceGcIsolation()
+    {
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();

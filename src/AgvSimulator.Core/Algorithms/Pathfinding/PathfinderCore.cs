@@ -1,8 +1,33 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using AgvSimulator.Core.DataStructures;
 using AgvSimulator.Core.Models;
 
 namespace AgvSimulator.Core.Algorithms.Pathfinding;
+
+internal sealed class PathfinderWorkspace
+{
+    public int[] Dist = [];
+    public bool[] Closed = [];
+    public int[] ParentPlusOne = [];
+    public readonly BinaryMinHeap<PathfinderCore.PathNode, PathfinderCore.PathNodeComparer> Heap =
+        new(default(PathfinderCore.PathNodeComparer), 256);
+
+    public void EnsureCapacity(int totalCells)
+    {
+        if (Dist.Length < totalCells)
+        {
+            Dist = new int[totalCells];
+            Closed = new bool[totalCells];
+            ParentPlusOne = new int[totalCells];
+        }
+
+        Array.Fill(Dist, int.MaxValue, 0, totalCells);
+        Array.Clear(Closed, 0, totalCells);
+        Array.Clear(ParentPlusOne, 0, totalCells);
+        Heap.Clear();
+    }
+}
 
 /// <summary>
 /// Dijkstra ve A* Search algoritmalarının paylaştığı tek boyutlu (1D düz indeksli) yüksek performanslı arama motoru.
@@ -10,9 +35,18 @@ namespace AgvSimulator.Core.Algorithms.Pathfinding;
 /// </summary>
 internal static class PathfinderCore
 {
-    private readonly record struct PathNode(int Index, int GCost, int HCost)
+    internal readonly record struct PathNode(int Index, int GCost, int HCost)
     {
         public int FCost => GCost + HCost;
+    }
+
+    internal readonly struct PathNodeComparer : IComparer<PathNode>
+    {
+        public int Compare(PathNode a, PathNode b)
+        {
+            int fCmp = a.FCost.CompareTo(b.FCost);
+            return fCmp != 0 ? fCmp : a.HCost.CompareTo(b.HCost);
+        }
     }
 
     private static readonly int[] DRow = [-1, 1, 0, 0];
@@ -23,7 +57,8 @@ internal static class PathfinderCore
         GridCoordinate start,
         GridCoordinate goal,
         bool useAStar,
-        string algorithmName)
+        string algorithmName,
+        PathfinderWorkspace? workspace = null)
     {
         ArgumentNullException.ThrowIfNull(grid);
 
@@ -43,22 +78,35 @@ internal static class PathfinderCore
 
         int rows = grid.Rows;
         int cols = grid.Cols;
-        int totalCells = rows * cols;
+        int totalCells = checked(rows * cols);
         int startIdx = start.Row * cols + start.Col;
         int goalIdx = goal.Row * cols + goal.Col;
 
-        int[] dist = new int[totalCells];
-        Array.Fill(dist, int.MaxValue);
-        bool[] closed = new bool[totalCells];
-        int[] parentPlusOne = new int[totalCells];
+        int[] dist;
+        bool[] closed;
+        int[] parentPlusOne;
+        BinaryMinHeap<PathNode, PathNodeComparer> heap;
 
+        if (workspace is not null)
+        {
+            workspace.EnsureCapacity(totalCells);
+            dist = workspace.Dist;
+            closed = workspace.Closed;
+            parentPlusOne = workspace.ParentPlusOne;
+            heap = workspace.Heap;
+        }
+        else
+        {
+            dist = new int[totalCells];
+            Array.Fill(dist, int.MaxValue);
+            closed = new bool[totalCells];
+            parentPlusOne = new int[totalCells];
+            heap = new BinaryMinHeap<PathNode, PathNodeComparer>(default(PathNodeComparer), Math.Clamp(rows + cols, 64, 1024));
+        }
+
+        ReadOnlySpan<CellType> cells = MemoryMarshal.CreateReadOnlySpan(ref grid.Cells[0, 0], totalCells);
         int initialVisitCap = Math.Clamp(start.ManhattanDistance(goal) * 2, 64, 1024);
         var visitedOrder = new List<GridCoordinate>(initialVisitCap);
-        var heap = new BinaryMinHeap<PathNode>((a, b) =>
-        {
-            int fCmp = a.FCost.CompareTo(b.FCost);
-            return fCmp != 0 ? fCmp : a.HCost.CompareTo(b.HCost);
-        }, Math.Clamp(rows + cols, 64, 1024));
 
         int heapOps = 0;
         int initialH = useAStar ? start.ManhattanDistance(goal) : 0;
@@ -91,7 +139,7 @@ internal static class PathfinderCore
                 break;
             }
 
-            CellType currentCell = grid.Cells[r, c];
+            CellType currentCell = cells[idx];
 
             for (int dir = 0; dir < 4; dir++)
             {
@@ -108,7 +156,7 @@ internal static class PathfinderCore
                     continue;
                 }
 
-                CellType nextCell = grid.Cells[nr, nc];
+                CellType nextCell = cells[nIdx];
                 if (nextCell == CellType.Obstacle)
                 {
                     continue;
