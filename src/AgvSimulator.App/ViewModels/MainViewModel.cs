@@ -201,6 +201,7 @@ public sealed class MainViewModel : ViewModelBase
     };
 
     public bool HasActiveBasketItems => ActiveBasketSummaryItems.Count > 0;
+    public bool HasFfdBins => FfdBinRows.Count > 0;
 
     private int _selectedBrushIndex;
     public int SelectedBrushIndex
@@ -1097,6 +1098,7 @@ public sealed class MainViewModel : ViewModelBase
         GreedyDensityFillPercent = 0;
         GreedyFfdFillPercent = 0;
         FfdBinRows.ReplaceAll([]);
+        OnPropertyChanged(nameof(HasFfdBins));
     }
 
     private void UpdatePackingCards(PackingResult dp, PackingResult density, PackingResult ffd)
@@ -1143,6 +1145,7 @@ public sealed class MainViewModel : ViewModelBase
         }
 
         FfdBinRows.ReplaceAll(binRows);
+        OnPropertyChanged(nameof(HasFfdBins));
     }
 
     private void RefreshOrderDisplays(PackingResult? dp, PackingResult? density, PackingResult? ffd)

@@ -97,7 +97,8 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="2,0,4,0">
                             <TextBlock Text="HARİTA DÜZENİ" Style="{StaticResource SectionTitleStyle}"/>
-                            <ComboBox ItemsSource="{Binding MapTemplates}" SelectedIndex="{Binding SelectedMapIndex}" Margin="0,0,0,8"/>
+                            <ComboBox ItemsSource="{Binding MapTemplates}" SelectedIndex="{Binding SelectedMapIndex}"
+                                      AutomationProperties.Name="Depo Harita Şablonu" Margin="0,0,0,8"/>
 
                             <Grid Margin="0,0,0,12">
                                 <Grid.ColumnDefinitions>
@@ -114,7 +115,8 @@
                             </Grid>
 
                             <TextBlock Text="FIRÇA ARACI (SOL ÇİZ / SAĞ SİL)" Style="{StaticResource SectionTitleStyle}"/>
-                            <ComboBox ItemsSource="{Binding BrushTools}" SelectedIndex="{Binding SelectedBrushIndex}" Margin="0,0,0,12"/>
+                            <ComboBox ItemsSource="{Binding BrushTools}" SelectedIndex="{Binding SelectedBrushIndex}"
+                                      AutomationProperties.Name="Harita Hücre Fırçası" Margin="0,0,0,12"/>
 
                             <TextBlock Text="ROTA VE TUR ALGORİTMASI" Style="{StaticResource SectionTitleStyle}"/>
                             <CheckBox IsChecked="{Binding UseHeldKarpTour}"
@@ -150,7 +152,8 @@
                                            FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource PrimarySoftTextBrush}"
                                            Typography.NumeralAlignment="Tabular"/>
                             </DockPanel>
-                            <Slider Minimum="1" Maximum="15" Value="{Binding AnimationSpeed}" Margin="0,0,0,8"/>
+                            <Slider Minimum="1" Maximum="15" Value="{Binding AnimationSpeed}"
+                                    AutomationProperties.Name="Animasyon Hızı" Margin="0,0,0,8"/>
 
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -428,7 +431,7 @@
                                     <ProgressBar Maximum="100" Value="{Binding GreedyFfdFillPercent}" Foreground="{StaticResource AccentPurpleBrush}" Margin="0,7,0,8"/>
 
                                     <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0"
-                                            Visibility="{Binding FfdBinRows.Count, Converter={StaticResource BoolToVis}, FallbackValue=Visible}">
+                                            Visibility="{Binding HasFfdBins, Converter={StaticResource BoolToVis}}">
                                         <ItemsControl ItemsSource="{Binding FfdBinRows}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>

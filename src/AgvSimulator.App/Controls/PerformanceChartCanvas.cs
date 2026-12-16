@@ -217,7 +217,7 @@ public sealed class PerformanceChartCanvas : FrameworkElement
             legendX += itemW;
         }
 
-        double topPad = legendY + 36;
+        double topPad = legendY + 42;
         double bottomPad = 34;
 
         // 2. Y-ekseni ölçeği ve dinamik leftPad hesaplama
@@ -255,12 +255,12 @@ public sealed class PerformanceChartCanvas : FrameworkElement
 
         dc.DrawRectangle(PlotBgBrush, null, _plotRect);
 
-        // Y-ekseni birimini sol üst köşede lejantla çakışmadan göster
+        // Y-ekseni birimini lejant ve en üst kademe etiketi arasında çakışmasız göster
         if (!string.IsNullOrWhiteSpace(YAxisUnit))
         {
             string unitLabel = _isLogScale ? $"{YAxisUnit} (Log₁₀)" : YAxisUnit;
             var unitFt = MakeText(unitLabel, 10, TextMutedBrush, dpi, bold: true);
-            dc.DrawText(unitFt, new Point(Math.Max(14, _plotRect.Left - unitFt.Width - 6), topPad - 16));
+            dc.DrawText(unitFt, new Point(Math.Max(14, _plotRect.Left - unitFt.Width - 6), topPad - 23));
         }
 
         // 3. Yatay ızgara çizgileri
