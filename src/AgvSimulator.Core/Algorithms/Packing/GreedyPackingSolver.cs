@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Numerics;
 using AgvSimulator.Core.Algorithms.Sorting;
 using AgvSimulator.Core.Models;
-using AgvSimulator.Core.Services;
 
 namespace AgvSimulator.Core.Algorithms.Packing;
 
@@ -225,12 +224,6 @@ public static class GreedyPackingSolver
             ArrayPool<int>.Shared.Return(maxRemTree);
         }
     }
-
-    public static (PackingResult Dp, PackingResult GreedyDensity, PackingResult GreedyFfd) ComputeComparison(
-        IReadOnlyList<OrderItem> items,
-        int capacity,
-        CapacityMode mode) =>
-        PackingComparisonService.ComputeComparison(items, capacity, mode);
 
     /// <summary>
     /// Doğrusal First-Fit taramasıyla birebir aynı ilk (en küçük indeksli) uygun kutuyu bulur;

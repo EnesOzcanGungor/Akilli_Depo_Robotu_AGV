@@ -207,20 +207,21 @@ RunTest("MultiStopTourPlanner: Çok duraklı tam AGV sipariş turu eşitliği", 
 
     // Held-Karp DP vs Manhattan Nearest Neighbor: Duvarlı haritada Held-Karp daha düşük toplam tur maliyeti bulmalı
     var wallTourGrid = new WarehouseGrid(9, 11);
-    wallTourGrid.SetEndpoints(new GridCoordinate(4, 1), new GridCoordinate(4, 9));
-    // Raf A (2, 2): Manhattan'da Start(4,1)'e uzaklığı 3 (en yakın), ancak duvar (r=3, c=1..7) yüzünden etrafından dolaşmak zorunda
-    for (int c = 1; c <= 7; c++) wallTourGrid.SetCell(3, c, CellType.Obstacle);
-    wallTourGrid.SetCell(2, 2, CellType.Shelf);
-    wallTourGrid.SetCell(6, 3, CellType.Shelf);
+    wallTourGrid.SetEndpoints(new GridCoordinate(4, 4), new GridCoordinate(3, 2));
+    // Dikey duvar (r=0..7, c=3): A(4,2) Manhattan'da Start(4,4)'e en yakın (2 < 4) görünür ama duvar nedeniyle 10 adımda ulaşılır;
+    // Goal(3,2) duvar arkasında olduğundan B(4,8)->A(4,2)->Goal(3,2) sırası (19) NN sırasından (A->B->G = 39) çok daha ucuzdur.
+    for (int r = 0; r <= 7; r++) wallTourGrid.SetCell(r, 3, CellType.Obstacle);
+    wallTourGrid.SetCell(4, 2, CellType.Shelf);
+    wallTourGrid.SetCell(4, 8, CellType.Shelf);
     var hkItems = new List<OrderItem>
     {
-        new() { Id = 1, WeightKg = 1, PriorityScore = 10, ShelfLocation = new GridCoordinate(2, 2) },
-        new() { Id = 2, WeightKg = 1, PriorityScore = 10, ShelfLocation = new GridCoordinate(6, 3) }
+        new() { Id = 1, WeightKg = 1, PriorityScore = 10, ShelfLocation = new GridCoordinate(4, 2) },
+        new() { Id = 2, WeightKg = 1, PriorityScore = 10, ShelfLocation = new GridCoordinate(4, 8) }
     };
     PathResult nnTour = MultiStopTourPlanner.PlanFullTour(wallTourGrid, hkItems, useAStar: true, useHeldKarp: false);
     PathResult hkTour = MultiStopTourPlanner.PlanFullTour(wallTourGrid, hkItems, useAStar: true, useHeldKarp: true);
-    Assert(nnTour.Found && hkTour.Found && hkTour.TotalCost <= nnTour.TotalCost,
-        $"Held-Karp tur maliyeti En Yakın Komşu'dan büyük olamaz (HK={hkTour.TotalCost}, NN={nnTour.TotalCost}).");
+    Assert(nnTour.Found && hkTour.Found && hkTour.TotalCost < nnTour.TotalCost,
+        $"Held-Karp tur maliyeti duvarlı haritada En Yakın Komşu'dan kesinlikle düşük olmalı (HK={hkTour.TotalCost}, NN={nnTour.TotalCost}).");
 });
 
 // 4. Knapsack DP vs Greedy / FFD Testleri
@@ -260,7 +261,7 @@ RunTest("KnapsackDpSolver: N=15 Kaba Kuvvet (Brute-Force) ile %100 birebir optim
 RunTest("GreedyPackingSolver: Açgözlü Tuzağı (Counterexample) ve FFD tüm ürün yerleştirme kanıtı", () =>
 {
     List<OrderItem> trap = DatasetGenerator.CreateGreedyTrapDataset();
-    var (dp, density, ffd) = GreedyPackingSolver.ComputeComparison(trap, 100, CapacityMode.WeightKg);
+    var (dp, density, ffd) = PackingComparisonService.ComputeComparison(trap, 100, CapacityMode.WeightKg);
 
     Assert(dp.TotalPriority == 300, $"Tuzak verisinde DP=300 olmalıydı, gelen={dp.TotalPriority}");
     Assert(dp.TotalPriority > density.TotalPriority && density.OptimalityGapPercent > 0,
@@ -293,7 +294,7 @@ RunTest("GreedyPackingSolver: Açgözlü Tuzağı (Counterexample) ve FFD tüm �
     catch (ArgumentOutOfRangeException) { threwNeg = true; }
     Assert(threwNeg, "Negatif kapasitede ArgumentOutOfRangeException fırlatılmalı.");
     // Birleşik yük birimi (CombinedUnit) modu brute-force optimalite ve tutarlılık doğrulaması
-    var (dpComb, densityComb, ffdComb) = GreedyPackingSolver.ComputeComparison(trap, 100, CapacityMode.CombinedUnit);
+    var (dpComb, densityComb, ffdComb) = PackingComparisonService.ComputeComparison(trap, 100, CapacityMode.CombinedUnit);
     int bestCombBrute = 0;
     for (int mask = 0; mask < (1 << trap.Count); mask++)
     {
@@ -337,6 +338,12 @@ RunTest("BenchmarkRunner: 100, 1.000, 5.000, 10.000 ve 50.000 ölçekleri ve CSV
         BenchmarkRunner.ExportToCsv(report, tempCsv);
         string[] lines = File.ReadAllLines(tempCsv);
         Assert(lines.Length == 6, $"CSV 1 başlık + 5 veri satırı olmalı (gelen={lines.Length}).");
+        string[] headerCols = lines[0].Split(';');
+        Assert(headerCols.Length == 36, $"CSV başlığı 36 sütun olmalı (gelen={headerCols.Length}).");
+        for (int idx = 1; idx < lines.Length; idx++)
+        {
+            Assert(lines[idx].Split(';').Length == headerCols.Length, $"CSV satır #{idx} sütun sayısı başlıkla eşleşmeli.");
+        }
         Assert(lines[0].Contains("MergeSort_KB") && lines[0].Contains("QuickSort_ms") && lines[0].Contains("Kapasite") && lines[0].Contains("Kisit_Modu") && lines[0].Contains("MergeSort_Yazma") && lines[0].Contains("Dijkstra_KB") && lines[0].Contains("AStar_KB"),
             "CSV başlığı sıralama, kapasite ve bellek (KB) sütunlarını içermeli.");
         Console.WriteLine("   -> CSV_HEADER: " + lines[0]);
@@ -387,6 +394,45 @@ RunTest("BenchmarkRunner: 100, 1.000, 5.000, 10.000 ve 50.000 ölçekleri ve CSV
     try { BenchmarkRunner.RunAllScales(-1, CapacityMode.WeightKg); }
     catch (ArgumentOutOfRangeException) { threwNegBench = true; }
     Assert(threwNegBench, "Negatif BenchmarkRunner kapasitesi ArgumentOutOfRangeException fırlatmalı.");
+
+    // DP MaxMatrixCells, WarehouseGrid boyut/şablon/sınır ve Benchmark max kapasite doğrulamaları
+    bool threwDpMatrix = false;
+    try { KnapsackDpSolver.SolveSingleBasket(DatasetGenerator.CreateOrders(50_000, seed: 11), 1500, CapacityMode.WeightKg); }
+    catch (ArgumentOutOfRangeException) { threwDpMatrix = true; }
+    Assert(threwDpMatrix, "DP matris hücre üst sınırı (64M) aşıldığında ArgumentOutOfRangeException fırlatılmalı.");
+
+    bool threwGridSmall = false;
+    try { _ = new WarehouseGrid(2, 5); }
+    catch (ArgumentOutOfRangeException) { threwGridSmall = true; }
+    Assert(threwGridSmall, "3'ten küçük ızgara boyutu reddedilmeli.");
+
+    bool threwGridMaxCells = false;
+    try { _ = new WarehouseGrid(4000, 4000); }
+    catch (ArgumentOutOfRangeException) { threwGridMaxCells = true; }
+    Assert(threwGridMaxCells, "MaxCells üzerindeki ızgara boyutu reddedilmeli.");
+
+    bool threwStdTemplate = false;
+    try { WarehouseGrid.CreateStandardEcommerceMap(10, 10); }
+    catch (ArgumentOutOfRangeException) { threwStdTemplate = true; }
+    Assert(threwStdTemplate, "Standart depo şablonu alt boyut sınırını denetlemeli.");
+
+    bool threwMazeTemplate = false;
+    try { WarehouseGrid.CreateMazeStressMap(8, 8); }
+    catch (ArgumentOutOfRangeException) { threwMazeTemplate = true; }
+    Assert(threwMazeTemplate, "Labirent şablonu alt boyut sınırını denetlemeli.");
+
+    versionGrid.SetCell(-1, 0, CellType.Obstacle);
+    GridCoordinate origStart = versionGrid.Start;
+    versionGrid.SetEndpoints(new GridCoordinate(-1, 0), versionGrid.Goal);
+    Assert(!versionGrid.IsWalkable(new GridCoordinate(-1, 0), versionGrid.Start, versionGrid.Goal)
+        && versionGrid.Version == v0
+        && versionGrid.Start == origStart,
+        "Izgara dışı SetCell/SetEndpoints/IsWalkable güvenli çıkmalı.");
+
+    bool threwMaxBenchCap = false;
+    try { BenchmarkRunner.RunAllScales(int.MaxValue, CapacityMode.WeightKg); }
+    catch (ArgumentOutOfRangeException) { threwMaxBenchCap = true; }
+    Assert(threwMaxBenchCap, "BenchmarkRunner int.MaxValue kapasitesi reddedilmeli.");
 });
 
 Console.WriteLine();
