@@ -1,7 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Collections.Specialized;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using System.Windows.Media;
 using System.Windows.Threading;
 using AgvSimulator.App.Controls;
@@ -12,23 +9,6 @@ using AgvSimulator.Core.Models;
 using AgvSimulator.Core.Services;
 
 namespace AgvSimulator.App.ViewModels;
-
-public sealed class BulkObservableCollection<T> : ObservableCollection<T>
-{
-    public void ReplaceAll(IEnumerable<T> items)
-    {
-        CheckReentrancy();
-        Items.Clear();
-        foreach (T item in items)
-        {
-            Items.Add(item);
-        }
-
-        OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
-        OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
-        OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-    }
-}
 
 public sealed class OrderDisplayRow
 {
@@ -51,46 +31,33 @@ public sealed class BinDisplayItem
     public double FillPercent { get; init; }
 }
 
-public sealed class ComplexityInfoRow
-{
-    public string Algorithm { get; init; } = string.Empty;
-    public string Paradigm { get; init; } = string.Empty;
-    public string BestTime { get; init; } = string.Empty;
-    public string AverageTime { get; init; } = string.Empty;
-    public string WorstTime { get; init; } = string.Empty;
-    public string SpaceComplexity { get; init; } = string.Empty;
-    public string Notes { get; init; } = string.Empty;
-}
-
-public sealed class MainViewModel : INotifyPropertyChanged
+public sealed class MainViewModel : ViewModelBase
 {
     private readonly DispatcherTimer _animTimer;
     private readonly Random _mapRng = new(2026);
 
     private WarehouseGrid _grid;
     private WarehouseGrid _baseGridSnapshot;
-    private List<OrderItem> _orders = [];
+    private IReadOnlyList<OrderItem> _orders = [];
 
-    private PathResult? _dijkstraResult;
-    private PathResult? _aStarResult;
     private PathResult? _animPrimary;
     private PathResult? _animSecondary;
     private bool _animPrimaryIsAStar;
-    private bool _isComparisonMode;
     private int _animVisitedPrimary;
     private int _animVisitedSecondary;
     private int _animPathPrimary;
     private int _animPathSecondary;
     private int _robotPathIndex;
     private bool _pausedBySectionSwitch;
+    private bool _isClosing;
+    private long _benchmarkRunId;
     private IReadOnlyList<GridCoordinate> _activeTargetShelves = [];
 
     private CancellationTokenSource? _benchmarkCts;
     private BenchmarkReport? _lastBenchmarkReport;
 
-    public event PropertyChangedEventHandler? PropertyChanged;
     public event Action? SceneUpdated;
-    public event Action<string, string, IReadOnlyList<string>, IReadOnlyList<ChartSeries>>? ChartUpdated;
+    public event Action<string, string, IReadOnlyList<string>, IReadOnlyList<ChartSeries>, ChartVisualMode>? ChartUpdated;
 
     public MainViewModel()
     {
@@ -101,7 +68,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _animTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _animTimer.Tick += OnAnimationTick;
 
-        InitializeComplexityRows();
+        foreach (ComplexityInfoRow row in ComplexityCatalog.GetRows())
+        {
+            ComplexityRows.Add(row);
+        }
+
         RefreshOrderDisplays(null, null, null);
         RunInitialComparisonPreview();
     }
@@ -149,6 +120,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         get => _selectedMapIndex;
         set
         {
+            if (IsBenchmarkRunning) return;
             if (SetField(ref _selectedMapIndex, value))
             {
                 LoadSelectedMap();
@@ -158,13 +130,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public IReadOnlyList<string> BrushTools { get; } =
     [
-        "Engel / Duvar (Geçilmez)",
-        "Ürün Rafı (Hedef)",
-        "Dar Koridor (2x Maliyet)",
-        "Yoğun Koridor (4x Maliyet)",
-        "Normal Koridor (1x Maliyet)",
-        "Şarj İstasyonu (Başlangıç S)",
-        "Teslimat Noktası (Hedef G)"
+        "Engel / Duvar",
+        "Ürün Rafı",
+        "Dar Koridor (2x)",
+        "Yoğun Koridor (4x)",
+        "Normal Koridor (1x)",
+        "Şarj İstasyonu (S)",
+        "Teslimat Noktası (G)"
     ];
 
     private int _activeSectionIndex;
@@ -190,8 +162,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 OnPropertyChanged(nameof(IsRouteSection));
                 OnPropertyChanged(nameof(IsPackingSection));
                 OnPropertyChanged(nameof(IsPerfSection));
-                OnPropertyChanged(nameof(SectionBannerTitle));
-                OnPropertyChanged(nameof(SectionBannerDescription));
+                OnPropertyChanged(nameof(SectionHeaderTitle));
+                OnPropertyChanged(nameof(SectionHeaderHint));
             }
         }
     }
@@ -214,18 +186,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
         set { if (value) ActiveSectionIndex = 2; }
     }
 
-    public string SectionBannerTitle => _activeSectionIndex switch
+    public string SectionHeaderTitle => _activeSectionIndex switch
     {
-        0 => "1. Depo Haritası ve Rota Planlama (Dijkstra vs. A* Search)",
-        1 => "2. Sipariş Sıralama (Merge Sort) ve Sepet Yükleme (DP vs. Greedy)",
-        _ => "3. Performans Analizi (100 – 50.000) ve Big-O Karmaşıklık"
+        0 => "Depo Haritası ve Rota Simülasyonu",
+        1 => "Sipariş Sıralama ve Sepet Yükleme",
+        _ => "Ölçek Performans Analizi ve Big-O"
     };
 
-    public string SectionBannerDescription => _activeSectionIndex switch
+    public string SectionHeaderHint => _activeSectionIndex switch
     {
-        0 => "Sol tıkla haritaya engel veya ağırlıklı koridor çizin, sağ tıkla silin. Ardından 'Dijkstra vs. A* Kıyasla' veya tüm sistemi çalıştıran 'Tam AGV Görevi' butonuna basın.",
-        1 => "1. adımda sipariş havuzunu ve kapasiteyi belirleyin, 2. adımda Merge Sort ile sıralayın, 3. adımda 0/1 Knapsack DP ile Greedy yaklaşımların puan farkını karşılaştırın.",
-        _ => "100 ile 50.000 kayıt arasında çalışma süresi, bellek kullanımı (KB), taranan kare ve optimalite kaybını ölçün; alt sekmelerden deney tablosunu veya Big-O özetini inceleyin."
+        0 => "Dijkstra vs. A* Search • Çok Duraklı AGV Turu",
+        1 => "Merge Sort vs. Quick Sort • 0/1 Knapsack DP vs. Greedy",
+        _ => "100 – 50.000 Ölçekli Deneyler ve Karmaşıklık"
     };
 
     public bool HasActiveBasketItems => ActiveBasketSummaryItems.Count > 0;
@@ -235,6 +207,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         get => _selectedBrushIndex;
         set => SetField(ref _selectedBrushIndex, value);
+    }
+
+    private bool _useHeldKarpTour;
+    public bool UseHeldKarpTour
+    {
+        get => _useHeldKarpTour;
+        set => SetField(ref _useHeldKarpTour, value);
     }
 
     private int _animationSpeed = 4;
@@ -260,18 +239,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string PauseButtonText => IsAnimationPaused ? "Devam Et" : "Duraklat";
 
     private string _statusBadge = "Hazır";
-    public string StatusBadge
-    {
-        get => _statusBadge;
-        set => SetField(ref _statusBadge, value);
-    }
+    public string StatusBadge { get => _statusBadge; set => SetField(ref _statusBadge, value); }
 
-    private string _routeStatusText = "Haritada sol tıkla engel/zemin çizin veya algoritma çalıştırın.";
-    public string RouteStatusText
-    {
-        get => _routeStatusText;
-        set => SetField(ref _routeStatusText, value);
-    }
+    private StatusSeverity _statusSeverity = StatusSeverity.Neutral;
+    public StatusSeverity StatusLevel { get => _statusSeverity; set => SetField(ref _statusSeverity, value); }
+
+    private string _routeStatusText = "Sol tıkla çizim yapın, sağ tıkla temizleyin.";
+    public string RouteStatusText { get => _routeStatusText; set => SetField(ref _routeStatusText, value); }
+
+    private string _hoverCellText = string.Empty;
+    public string HoverCellText { get => _hoverCellText; set => SetField(ref _hoverCellText, value); }
 
     private string _dijkstraCostText = "-";
     public string DijkstraCostText { get => _dijkstraCostText; set => SetField(ref _dijkstraCostText, value); }
@@ -294,6 +271,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _comparisonBannerText = "Henüz kıyaslama yapılmadı.";
     public string ComparisonBannerText { get => _comparisonBannerText; set => SetField(ref _comparisonBannerText, value); }
 
+    private StatusSeverity _comparisonSeverity = StatusSeverity.Neutral;
+    public StatusSeverity ComparisonSeverity { get => _comparisonSeverity; set => SetField(ref _comparisonSeverity, value); }
+
     public BulkObservableCollection<string> ActiveBasketSummaryItems { get; } = [];
 
     public IReadOnlyList<int> OrderCountOptions { get; } = [25, 60, 150, 500];
@@ -309,29 +289,45 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int BasketCapacity
     {
         get => _basketCapacity;
-        set => SetField(ref _basketCapacity, value);
+        set
+        {
+            int clamped = Math.Clamp(value, 50, 400);
+            if (SetField(ref _basketCapacity, clamped))
+            {
+                OnPropertyChanged(nameof(ActiveBenchmarkParamsText));
+            }
+        }
     }
 
     public IReadOnlyList<string> CapacityModeNames { get; } =
     [
-        "Ağırlık Kısıtı (kg)",
-        "Hacim Kısıtı (desi)",
-        "Birleşik Yük Birimi"
+        "Ağırlık (kg)",
+        "Hacim (desi)",
+        "Birleşik Yük"
     ];
 
     private int _selectedCapacityModeIndex;
     public int SelectedCapacityModeIndex
     {
         get => _selectedCapacityModeIndex;
-        set => SetField(ref _selectedCapacityModeIndex, value);
+        set
+        {
+            if (SetField(ref _selectedCapacityModeIndex, value))
+            {
+                OnPropertyChanged(nameof(ActiveBenchmarkParamsText));
+            }
+        }
     }
 
     private CapacityMode CurrentCapacityMode => (CapacityMode)_selectedCapacityModeIndex;
 
+    public string ActiveBenchmarkParamsText =>
+        $"Aktif Kısıt: {CapacityModeNames[Math.Clamp(_selectedCapacityModeIndex, 0, CapacityModeNames.Count - 1)]} • Kapasite: {BasketCapacity}";
+
     public BulkObservableCollection<OrderDisplayRow> OrderRows { get; } = [];
     public BulkObservableCollection<BinDisplayItem> FfdBinRows { get; } = [];
 
-    private string _mergeSortSummaryText = "Sipariş havuzunu teslim süresine göre O(N log N) sıralamak için butona basın.";
+    private string _mergeSortSummaryText = "Sıralama bekleniyor (Merge Sort vs. Quick Sort).";
     public string MergeSortSummaryText { get => _mergeSortSummaryText; set => SetField(ref _mergeSortSummaryText, value); }
 
     private string _dpResultSummary = "-";
@@ -354,13 +350,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public IReadOnlyList<string> ChartModeOptions { get; } =
     [
-        "Rota: Taranan Kare Sayısı (Dijkstra vs A*)",
+        "Rota: Taranan Kare (Dijkstra vs A*)",
         "Rota: Çalışma Süresi (ms)",
         "Yükleme: Çalışma Süresi (DP vs Greedy vs FFD)",
         "Yükleme: Optimal Çözüme Uzaklık (%)",
-        "Sıralama: Merge Sort Çalışma Süresi (ms)",
-        "Bellek Kullanımı: Rota Algoritmaları (KB)",
-        "Bellek Kullanımı: Sıralama ve Yükleme (KB)"
+        "Sıralama: Merge Sort vs. Quick Sort (ms)",
+        "Bellek: Rota Algoritmaları (KB)",
+        "Bellek: Sıralama ve Yükleme (KB)"
     ];
 
     private int _selectedChartModeIndex;
@@ -371,10 +367,40 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (SetField(ref _selectedChartModeIndex, value))
             {
+                // % Kayıp grafiğinde varsayılan olarak gruplu sütun daha nettir
+                if (value == 3 && _selectedChartVisualModeIndex == 0)
+                {
+                    _selectedChartVisualModeIndex = 2;
+                    OnPropertyChanged(nameof(SelectedChartVisualModeIndex));
+                    OnPropertyChanged(nameof(IsLineLinearMode));
+                    OnPropertyChanged(nameof(IsLineLogMode));
+                    OnPropertyChanged(nameof(IsGroupedBarMode));
+                }
                 PushChartData();
             }
         }
     }
+
+    private int _selectedChartVisualModeIndex;
+    public int SelectedChartVisualModeIndex
+    {
+        get => _selectedChartVisualModeIndex;
+        set
+        {
+            int clamped = Math.Clamp(value, 0, 2);
+            if (SetField(ref _selectedChartVisualModeIndex, clamped))
+            {
+                OnPropertyChanged(nameof(IsLineLinearMode));
+                OnPropertyChanged(nameof(IsLineLogMode));
+                OnPropertyChanged(nameof(IsGroupedBarMode));
+                PushChartData();
+            }
+        }
+    }
+
+    public bool IsLineLinearMode { get => _selectedChartVisualModeIndex == 0; set { if (value) SelectedChartVisualModeIndex = 0; } }
+    public bool IsLineLogMode { get => _selectedChartVisualModeIndex == 1; set { if (value) SelectedChartVisualModeIndex = 1; } }
+    public bool IsGroupedBarMode { get => _selectedChartVisualModeIndex == 2; set { if (value) SelectedChartVisualModeIndex = 2; } }
 
     private bool _isBenchmarkRunning;
     public bool IsBenchmarkRunning
@@ -394,13 +420,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private int _benchmarkProgressValue;
     public int BenchmarkProgressValue { get => _benchmarkProgressValue; set => SetField(ref _benchmarkProgressValue, value); }
 
-    private string _benchmarkStatusText = "Deney henüz başlatılmadı. Önerilen ölçekler: 100, 1.000, 5.000, 10.000 ve 50.000 kayıt.";
+    private string _benchmarkStatusText = "Deney henüz başlatılmadı (100 – 50.000 kayıt).";
     public string BenchmarkStatusText { get => _benchmarkStatusText; set => SetField(ref _benchmarkStatusText, value); }
 
     public bool HasBenchmarkReport => _lastBenchmarkReport is not null && _lastBenchmarkReport.Entries.Count > 0;
 
     public void LoadSelectedMap()
     {
+        if (IsBenchmarkRunning) return;
         StopAnimation();
         _grid = SelectedMapIndex switch
         {
@@ -413,20 +440,52 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         _orders = DatasetGenerator.CreateOrders(SelectedOrderCount, _grid, seed: _mapRng.Next(1, 9999));
         ResetVisualState();
+        ClearPackingSummaries();
         RefreshOrderDisplays(null, null, null);
-        RouteStatusText = $"Harita yüklendi ({_grid.Rows}x{_grid.Cols}). Sol tıkla çizin, sağ tıkla temizleyin.";
+        RouteStatusText = $"Harita yüklendi ({_grid.Rows}×{_grid.Cols}).";
     }
 
     public void GenerateRandomMap()
     {
+        if (IsBenchmarkRunning) return;
         _selectedMapIndex = 3;
         OnPropertyChanged(nameof(SelectedMapIndex));
         LoadSelectedMap();
     }
 
+    public void ResetMapToTemplate()
+    {
+        if (IsBenchmarkRunning) return;
+        _grid = _baseGridSnapshot.Clone();
+        ResetVisualState();
+        RouteStatusText = $"Harita başlangıç düzenine sıfırlandı ({_grid.Rows}×{_grid.Cols}).";
+    }
+
+    public void HandleCanvasCellHover(GridCoordinate? coord)
+    {
+        if (coord is not GridCoordinate c || !_grid.InBounds(c))
+        {
+            HoverCellText = string.Empty;
+            return;
+        }
+
+        CellType type = _grid.Cells[c.Row, c.Col];
+        string label = type switch
+        {
+            CellType.Obstacle => "Engel",
+            CellType.Shelf => "Ürün Rafı",
+            CellType.SlowZone2x => "Dar Koridor (2x)",
+            CellType.CongestedZone4x => "Yoğun Koridor (4x)",
+            CellType.ChargingStation => "Şarj (S)",
+            CellType.DropOffZone => "Teslimat (G)",
+            _ => "Normal (1x)"
+        };
+        HoverCellText = $"[{c.Row},{c.Col}] {label}";
+    }
+
     public void HandleCanvasCellInteraction(GridCoordinate coord, bool isErase)
     {
-        if (!_grid.InBounds(coord))
+        if (IsBenchmarkRunning || !_grid.InBounds(coord))
         {
             return;
         }
@@ -472,70 +531,64 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void RunSinglePathAnimated(bool useAStar)
     {
+        if (IsBenchmarkRunning) return;
         StopAnimation();
         PathResult result = useAStar
             ? AStarPathfinder.FindShortestPath(_grid, _grid.Start, _grid.Goal)
             : DijkstraPathfinder.FindShortestPath(_grid, _grid.Start, _grid.Goal);
-
-        if (useAStar)
-        {
-            _aStarResult = result;
-        }
-        else
-        {
-            _dijkstraResult = result;
-        }
 
         UpdateAlgorithmCard(result, useAStar);
         _activeTargetShelves = [];
         StartAnimation(result, primaryIsAStar: useAStar, secondary: null);
 
         string name = useAStar ? "A* Search" : "Dijkstra";
-        StatusBadge = result.Found ? $"{name} Çalışıyor" : "Ulaşılamaz";
+        SetStatus(result.Found ? $"{name} Tamam" : "Ulaşılamaz", result.Found ? StatusSeverity.Info : StatusSeverity.Error);
+        ComparisonBannerText = result.Found
+            ? $"{name}: Maliyet {result.TotalCost} • {result.VisitedNodeCount:N0} kare tarandı."
+            : "Hedef ulaşılamaz durumda.";
+        ComparisonSeverity = result.Found ? StatusSeverity.Info : StatusSeverity.Error;
         RouteStatusText = result.Found
-            ? $"{name} animasyonu: Maliyet={result.TotalCost}, Taranan={result.VisitedNodeCount} kare."
+            ? $"{name}: Maliyet={result.TotalCost}, Taranan={result.VisitedNodeCount} kare."
             : "Hedef ulaşılamaz durumda! Engelleri kontrol edin.";
     }
 
     public void CompareDijkstraAndAStar()
     {
+        if (IsBenchmarkRunning) return;
         StopAnimation();
-        _dijkstraResult = DijkstraPathfinder.FindShortestPath(_grid, _grid.Start, _grid.Goal);
-        _aStarResult = AStarPathfinder.FindShortestPath(_grid, _grid.Start, _grid.Goal);
+        PathResult dijkstraResult = DijkstraPathfinder.FindShortestPath(_grid, _grid.Start, _grid.Goal);
+        PathResult aStarResult = AStarPathfinder.FindShortestPath(_grid, _grid.Start, _grid.Goal);
 
-        UpdateAlgorithmCard(_dijkstraResult, isAStar: false);
-        UpdateAlgorithmCard(_aStarResult, isAStar: true);
-        UpdateComparisonBanner(_dijkstraResult, _aStarResult);
+        UpdateAlgorithmCard(dijkstraResult, isAStar: false);
+        UpdateAlgorithmCard(aStarResult, isAStar: true);
+        UpdateComparisonBanner(dijkstraResult, aStarResult);
 
         _activeTargetShelves = [];
-        StartAnimation(_aStarResult, primaryIsAStar: true, secondary: _dijkstraResult);
-        StatusBadge = _aStarResult.Found ? "Kıyaslama Modu" : "Ulaşılamaz";
-        RouteStatusText = _aStarResult.Found
-            ? "Mavi katman: Dijkstra tarama dalgası | Mor katman: A* odaklanmış taraması | Yeşil hat: Optimal rota."
+        StartAnimation(aStarResult, primaryIsAStar: true, secondary: dijkstraResult);
+        SetStatus(aStarResult.Found ? "Kıyaslama" : "Ulaşılamaz", aStarResult.Found ? StatusSeverity.Info : StatusSeverity.Error);
+        RouteStatusText = aStarResult.Found
+            ? "Mavi: Dijkstra taraması | Mor: A* taraması | Yeşil: Ortak optimal rota."
             : "Hedef ulaşılamaz durumda! Engelleri kontrol edin.";
     }
 
     public void RunFullAgvMission()
     {
+        if (IsBenchmarkRunning) return;
         StopAnimation();
 
-        // 1. Siparişleri Merge Sort ile aciliyete göre sırala
         SortResult sorted = MergeSortEngine.SortOrdersByDeadline(_orders);
-        _orders = [.. sorted.SortedItems];
-        UpdateMergeSortSummary(sorted);
+        SortResult quickRes = QuickSortEngine.SortOrdersByDeadline(_orders);
+        _orders = sorted.SortedItems;
+        UpdateSortingSummary(sorted, quickRes);
 
-        // 2. Tek kaynak (Single Source of Truth): Tüm havuzda 0/1 Knapsack DP & Greedy kıyaslaması yap
-        var (dpCmp, densityCmp, ffdCmp) = GreedyPackingSolver.ComputeComparison(
+        var (dpCmp, densityCmp, ffdCmp) = PackingComparisonService.ComputeComparison(
             _orders, BasketCapacity, CurrentCapacityMode);
         UpdatePackingCards(dpCmp, densityCmp, ffdCmp);
         RefreshOrderDisplays(dpCmp, densityCmp, ffdCmp);
 
-        // 3. Aynı seçilen sepeti çok duraklı AGV turuna ver
-        PathResult dijkstraTour = MultiStopTourPlanner.PlanFullTour(_grid, dpCmp.SelectedItems, useAStar: false);
-        PathResult aStarTour = MultiStopTourPlanner.PlanFullTour(_grid, dpCmp.SelectedItems, useAStar: true);
+        PathResult dijkstraTour = MultiStopTourPlanner.PlanFullTour(_grid, dpCmp.SelectedItems, useAStar: false, useHeldKarp: UseHeldKarpTour);
+        PathResult aStarTour = MultiStopTourPlanner.PlanFullTour(_grid, dpCmp.SelectedItems, useAStar: true, useHeldKarp: UseHeldKarpTour);
 
-        _dijkstraResult = dijkstraTour;
-        _aStarResult = aStarTour;
         UpdateAlgorithmCard(dijkstraTour, isAStar: false);
         UpdateAlgorithmCard(aStarTour, isAStar: true);
         UpdateComparisonBanner(dijkstraTour, aStarTour);
@@ -553,15 +606,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _activeTargetShelves = aStarTour.OrderedStops;
         StartAnimation(aStarTour, primaryIsAStar: true, secondary: dijkstraTour);
 
+        string tourModeText = UseHeldKarpTour && aStarTour.OrderedStops.Count <= MultiStopTourPlanner.MaxHeldKarpStops
+            ? "Held-Karp DP"
+            : "En Yakın Komşu";
+
         if (aStarTour.Found)
         {
-            StatusBadge = "Tam AGV Görevi";
-            RouteStatusText = $"Merge Sort -> 0/1 Knapsack DP ({dpCmp.SelectedItems.Count} ürün, P={dpCmp.TotalPriority}) -> A* Tam Tur ({aStarTour.OrderedStops.Count} raf durağı).";
+            SetStatus("Tam AGV Görevi", StatusSeverity.Success);
+            RouteStatusText = $"Merge Sort → DP ({dpCmp.SelectedItems.Count} ürün, P={dpCmp.TotalPriority}) → {tourModeText} + A* ({aStarTour.OrderedStops.Count} durak).";
         }
         else
         {
-            StatusBadge = "Rota Bulunamadı";
-            RouteStatusText = "Uyarı: Sepetteki raflardan birine veya teslimat noktasına geçilebilir koridor bulunamadı.";
+            SetStatus("Rota Bulunamadı", StatusSeverity.Error);
+            RouteStatusText = "Uyarı: Sepetteki raflardan birine veya teslimata geçilebilir koridor yok.";
         }
     }
 
@@ -577,28 +634,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (IsAnimationPaused)
         {
             _animTimer.Stop();
-            if (!IsBenchmarkRunning) StatusBadge = "Duraklatıldı";
+            if (!IsBenchmarkRunning) SetStatus("Duraklatıldı", StatusSeverity.Warning);
         }
         else
         {
             if (ActiveSectionIndex == 0) _animTimer.Start();
             else _pausedBySectionSwitch = true;
-            if (!IsBenchmarkRunning) StatusBadge = "Animasyon Sürüyor";
+            if (!IsBenchmarkRunning) SetStatus("Animasyon", StatusSeverity.Info);
         }
-    }
-
-    public void ResetMapToTemplate()
-    {
-        _grid = _baseGridSnapshot.Clone();
-        ResetVisualState();
-        RouteStatusText = $"Harita başlangıç düzenine sıfırlandı ({_grid.Rows}x{_grid.Cols}).";
     }
 
     public void ResetVisualState()
     {
         StopAnimation();
-        _dijkstraResult = null;
-        _aStarResult = null;
         _animPrimary = null;
         _animSecondary = null;
         _animVisitedPrimary = 0;
@@ -617,11 +665,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         AStarVisitedText = "-";
         AStarTimeText = "-";
         ComparisonBannerText = "Tarama izleri temizlendi; yeniden rota çalıştırın.";
-        RouteStatusText = "Tarama izleri temizlendi; sol tıkla engel/zemin çizin veya rota çalıştırın.";
+        ComparisonSeverity = StatusSeverity.Neutral;
+        RouteStatusText = "Tarama izleri temizlendi; sol tıkla çizim yapın veya rota çalıştırın.";
         ActiveBasketSummaryItems.ReplaceAll([]);
         OnPropertyChanged(nameof(HasActiveBasketItems));
 
-        if (!IsBenchmarkRunning) StatusBadge = "Hazır";
+        if (!IsBenchmarkRunning) SetStatus("Hazır", StatusSeverity.Neutral);
         SceneUpdated?.Invoke();
     }
 
@@ -630,14 +679,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (IsBenchmarkRunning) return;
         _orders = DatasetGenerator.CreateOrders(SelectedOrderCount, _grid, seed: _mapRng.Next(1, 99999));
         RefreshOrderDisplays(null, null, null);
-        MergeSortSummaryText = $"{_orders.Count} adet yeni sipariş oluşturuldu. Sıralamak için 'Merge Sort ile Sırala' butonuna basın.";
-        DpResultSummary = "-";
-        GreedyDensitySummary = "-";
-        GreedyFfdSummary = "-";
-        DpFillPercent = 0;
-        GreedyDensityFillPercent = 0;
-        GreedyFfdFillPercent = 0;
-        FfdBinRows.ReplaceAll([]);
+        ClearPackingSummaries();
+        MergeSortSummaryText = $"{_orders.Count} yeni sipariş oluşturuldu.";
     }
 
     public void LoadGreedyTrapScenario()
@@ -646,26 +689,29 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _orders = DatasetGenerator.CreateGreedyTrapDataset(_grid);
         BasketCapacity = 100;
         SortAndComparePacking();
-        MergeSortSummaryText = "Açgözlü Tuzağı (Counterexample) yüklendi! Kapasite=100 için Greedy yaklaşımların optimal çözümü nasıl kaçırdığını sağda inceleyin.";
+        MergeSortSummaryText = "Tuzak Örneği yüklendi (Kapasite=100) • DP: 300 puan (%0 kayıp) vs Greedy Yoğunluk: 228 puan (%24 kayıp).";
     }
 
     public void SortOrdersWithMergeSort()
     {
         if (IsBenchmarkRunning) return;
-        SortResult res = MergeSortEngine.SortOrdersByDeadline(_orders);
-        _orders = [.. res.SortedItems];
-        UpdateMergeSortSummary(res);
+        SortResult mergeRes = MergeSortEngine.SortOrdersByDeadline(_orders);
+        SortResult quickRes = QuickSortEngine.SortOrdersByDeadline(_orders);
+        _orders = mergeRes.SortedItems;
+        UpdateSortingSummary(mergeRes, quickRes);
+        ClearPackingSummaries();
         RefreshOrderDisplays(null, null, null);
     }
 
     public void SortAndComparePacking()
     {
         if (IsBenchmarkRunning) return;
-        SortResult sorted = MergeSortEngine.SortOrdersByDeadline(_orders);
-        _orders = [.. sorted.SortedItems];
-        UpdateMergeSortSummary(sorted);
+        SortResult mergeRes = MergeSortEngine.SortOrdersByDeadline(_orders);
+        SortResult quickRes = QuickSortEngine.SortOrdersByDeadline(_orders);
+        _orders = mergeRes.SortedItems;
+        UpdateSortingSummary(mergeRes, quickRes);
 
-        var (dp, density, ffd) = GreedyPackingSolver.ComputeComparison(_orders, BasketCapacity, CurrentCapacityMode);
+        var (dp, density, ffd) = PackingComparisonService.ComputeComparison(_orders, BasketCapacity, CurrentCapacityMode);
         UpdatePackingCards(dp, density, ffd);
         RefreshOrderDisplays(dp, density, ffd);
     }
@@ -677,23 +723,25 @@ public sealed class MainViewModel : INotifyPropertyChanged
             return;
         }
 
-        // UI thread üzerinde güncel değerleri yakala
         int capacity = BasketCapacity;
         CapacityMode mode = CurrentCapacityMode;
 
         var cts = new CancellationTokenSource();
+        CancellationToken token = cts.Token;
+        long runId = ++_benchmarkRunId;
         _benchmarkCts = cts;
+
         IsBenchmarkRunning = true;
         BenchmarkProgressValue = 0;
         BenchmarkRows.Clear();
         _lastBenchmarkReport = null;
         OnPropertyChanged(nameof(HasBenchmarkReport));
         PushChartData();
-        StatusBadge = "Deney Çalışıyor";
+        SetStatus("Deney Çalışıyor", StatusSeverity.Info);
 
         var progress = new Progress<BenchmarkProgress>(p =>
         {
-            if (cts.IsCancellationRequested || !IsBenchmarkRunning)
+            if (_isClosing || runId != _benchmarkRunId || token.IsCancellationRequested || !IsBenchmarkRunning)
             {
                 return;
             }
@@ -707,8 +755,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             BenchmarkReport report = await Task.Run(
-                () => BenchmarkRunner.RunAllScales(capacity, mode, progress, cts.Token),
-                cts.Token);
+                () => BenchmarkRunner.RunAllScales(capacity, mode, progress, token),
+                token);
+
+            if (_isClosing || runId != _benchmarkRunId)
+            {
+                return;
+            }
 
             _lastBenchmarkReport = report;
             foreach (BenchmarkScaleEntry entry in report.Entries)
@@ -718,18 +771,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
             OnPropertyChanged(nameof(HasBenchmarkReport));
             PushChartData();
-            BenchmarkStatusText = $"Tamamlandı ({report.GeneratedAt:HH:mm:ss}) — 5 ölçekte tüm doğruluk ve hız metrikleri ölçüldü.";
-            StatusBadge = "Hazır";
+            BenchmarkStatusText = $"Tamamlandı ({report.GeneratedAt:HH:mm:ss}) — Kapasite {report.BasketCapacity} ({CapacityModeNames[(int)report.Mode]})";
+            SetStatus("Hazır", StatusSeverity.Success);
         }
         catch (OperationCanceledException)
         {
-            BenchmarkStatusText = "Performans deneyi kullanıcı tarafından iptal edildi.";
-            StatusBadge = "İptal Edildi";
+            BenchmarkStatusText = "Performans deneyi iptal edildi.";
+            SetStatus("İptal Edildi", StatusSeverity.Warning);
         }
         catch (Exception ex)
         {
-            BenchmarkStatusText = $"Performans deneyi başarısız oldu: {ex.Message}";
-            StatusBadge = "Hata";
+            BenchmarkStatusText = $"Performans deneyi başarısız: {ex.Message}";
+            SetStatus("Hata", StatusSeverity.Error);
         }
         finally
         {
@@ -739,31 +792,30 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    public void CancelBenchmark()
-    {
-        _benchmarkCts?.Cancel();
-    }
+    public void CancelBenchmark() => _benchmarkCts?.Cancel();
 
     public void ExportBenchmarkCsv(string filePath)
     {
         if (_lastBenchmarkReport is not null)
         {
             BenchmarkRunner.ExportToCsv(_lastBenchmarkReport, filePath);
-            BenchmarkStatusText = $"CSV raporu dışa aktarıldı: {filePath}";
+            BenchmarkStatusText = $"CSV dışa aktarıldı: {filePath}";
         }
     }
 
     public void Cleanup()
     {
+        _isClosing = true;
         _animTimer.Stop();
         _benchmarkCts?.Cancel();
     }
 
     public void PushChartData()
     {
+        var visualMode = (ChartVisualMode)_selectedChartVisualModeIndex;
         if (_lastBenchmarkReport is null || _lastBenchmarkReport.Entries.Count == 0)
         {
-            ChartUpdated?.Invoke("Performans Analizi (100 - 50.000)", string.Empty, [], []);
+            ChartUpdated?.Invoke("Performans Analizi (100 – 50.000)", string.Empty, [], [], visualMode);
             return;
         }
 
@@ -774,100 +826,88 @@ public sealed class MainViewModel : INotifyPropertyChanged
             labels.Add(e.ScaleN.ToString("N0"));
         }
 
-        switch (SelectedChartModeIndex)
+        (string title, string unit, IReadOnlyList<ChartSeries> series) = SelectedChartModeIndex switch
         {
-            case 0:
-                ChartUpdated?.Invoke(
-                    "Rota Bulma: Ziyaret Edilen Kare Sayısı (Dijkstra vs. A* Search)",
-                    "Kare Sayısı",
-                    labels,
-                    [
-                        new ChartSeries("Dijkstra", Color.FromRgb(56, 189, 248), entries.ConvertAll(x => (double)x.DijkstraVisitedNodes)),
-                        new ChartSeries("A* Search", Color.FromRgb(192, 132, 252), entries.ConvertAll(x => (double)x.AStarVisitedNodes))
-                    ]);
-                break;
-            case 1:
-                ChartUpdated?.Invoke(
-                    "Rota Bulma: Çalışma Süresi (Dijkstra vs. A* Search)",
-                    "Süre (ms)",
-                    labels,
-                    [
-                        new ChartSeries("Dijkstra (ms)", Color.FromRgb(56, 189, 248), entries.ConvertAll(x => x.DijkstraMs)),
-                        new ChartSeries("A* Search (ms)", Color.FromRgb(192, 132, 252), entries.ConvertAll(x => x.AStarMs))
-                    ]);
-                break;
-            case 2:
-                ChartUpdated?.Invoke(
-                    "Sepet Yükleme: Çalışma Süresi (0/1 Knapsack DP vs. Greedy vs. FFD)",
-                    "Süre (ms)",
-                    labels,
-                    [
-                        new ChartSeries("0/1 Knapsack DP", Color.FromRgb(16, 185, 129), entries.ConvertAll(x => x.KnapsackDpMs)),
-                        new ChartSeries("Greedy Yoğunluk", Color.FromRgb(250, 204, 21), entries.ConvertAll(x => x.GreedyDensityMs)),
-                        new ChartSeries("Greedy FFD", Color.FromRgb(249, 115, 22), entries.ConvertAll(x => x.GreedyFfdMs))
-                    ]);
-                break;
-            case 3:
-                ChartUpdated?.Invoke(
-                    "Sepet Yükleme: Optimal Çözüme Uzaklık (% Kayıp - Düşük Olan İyi)",
-                    "Kayıp (%)",
-                    labels,
-                    [
-                        new ChartSeries("0/1 Knapsack DP (%0)", Color.FromRgb(16, 185, 129), entries.ConvertAll(_ => 0.0)),
-                        new ChartSeries("Greedy Yoğunluk Kaybı (%)", Color.FromRgb(250, 204, 21), entries.ConvertAll(x => x.GreedyDensityGapPercent)),
-                        new ChartSeries("Greedy FFD İlk Sepet Kaybı (%)", Color.FromRgb(249, 115, 22), entries.ConvertAll(x => x.GreedyFfdFirstBinGapPercent))
-                    ]);
-                break;
-            case 4:
-                ChartUpdated?.Invoke(
-                    "Sipariş Sıralama: Merge Sort Çalışma Süresi O(N log N)",
-                    "Süre (ms)",
-                    labels,
-                    [
-                        new ChartSeries("Merge Sort (ms)", Color.FromRgb(34, 197, 94), entries.ConvertAll(x => x.MergeSortMs))
-                    ]);
-                break;
-            case 5:
-                ChartUpdated?.Invoke(
-                    "Rota Bulma: Bellek Tahsisi (Dijkstra vs. A* Search)",
-                    "Bellek (KB)",
-                    labels,
-                    [
-                        new ChartSeries("Dijkstra (KB)", Color.FromRgb(56, 189, 248), entries.ConvertAll(x => (double)x.DijkstraMemoryKb)),
-                        new ChartSeries("A* Search (KB)", Color.FromRgb(192, 132, 252), entries.ConvertAll(x => (double)x.AStarMemoryKb))
-                    ]);
-                break;
-            default:
-                ChartUpdated?.Invoke(
-                    "Sıralama ve Yükleme: Bellek Tahsisi (KB)",
-                    "Bellek (KB)",
-                    labels,
-                    [
-                        new ChartSeries("Merge Sort (KB)", Color.FromRgb(34, 197, 94), entries.ConvertAll(x => (double)x.MergeSortMemoryKb)),
-                        new ChartSeries("0/1 Knapsack DP (KB)", Color.FromRgb(16, 185, 129), entries.ConvertAll(x => (double)x.KnapsackDpMemoryKb)),
-                        new ChartSeries("Greedy FFD (KB)", Color.FromRgb(249, 115, 22), entries.ConvertAll(x => (double)x.GreedyFfdMemoryKb))
-                    ]);
-                break;
-        }
+            0 => (
+                "Rota Bulma: Taranan Kare Sayısı (Dijkstra vs. A* Search)",
+                "Kare",
+                (IReadOnlyList<ChartSeries>)new ChartSeries[]
+                {
+                    new("Dijkstra", Color.FromRgb(56, 189, 248), entries.ConvertAll(x => (double)x.DijkstraVisitedNodes)),
+                    new("A* Search", Color.FromRgb(168, 85, 247), entries.ConvertAll(x => (double)x.AStarVisitedNodes))
+                }),
+            1 => (
+                "Rota Bulma: Çalışma Süresi (Dijkstra vs. A* Search)",
+                "ms",
+                (IReadOnlyList<ChartSeries>)new ChartSeries[]
+                {
+                    new("Dijkstra (ms)", Color.FromRgb(56, 189, 248), entries.ConvertAll(x => x.DijkstraMs)),
+                    new("A* Search (ms)", Color.FromRgb(168, 85, 247), entries.ConvertAll(x => x.AStarMs))
+                }),
+            2 => (
+                "Sepet Yükleme: Çalışma Süresi (0/1 Knapsack DP vs. Greedy vs. FFD)",
+                "ms",
+                (IReadOnlyList<ChartSeries>)new ChartSeries[]
+                {
+                    new("0/1 Knapsack DP", Color.FromRgb(34, 197, 94), entries.ConvertAll(x => x.KnapsackDpMs)),
+                    new("Greedy Yoğunluk", Color.FromRgb(234, 179, 8), entries.ConvertAll(x => x.GreedyDensityMs)),
+                    new("Greedy FFD", Color.FromRgb(249, 115, 22), entries.ConvertAll(x => x.GreedyFfdMs))
+                }),
+            3 => (
+                "Sepet Yükleme: Optimal Çözüme Uzaklık (% Kayıp • Düşük = İyi)",
+                "%",
+                (IReadOnlyList<ChartSeries>)new ChartSeries[]
+                {
+                    new("Greedy Yoğunluk Kaybı (%)", Color.FromRgb(234, 179, 8), entries.ConvertAll(x => x.GreedyDensityGapPercent)),
+                    new("Greedy FFD 1. Kutu Kaybı (%)", Color.FromRgb(249, 115, 22), entries.ConvertAll(x => x.GreedyFfdFirstBinGapPercent))
+                }),
+            4 => (
+                "Sipariş Sıralama: Merge Sort vs. Quick Sort Çalışma Süresi",
+                "ms",
+                (IReadOnlyList<ChartSeries>)new ChartSeries[]
+                {
+                    new("Merge Sort (ms)", Color.FromRgb(34, 197, 94), entries.ConvertAll(x => x.MergeSortMs)),
+                    new("Quick Sort (ms)", Color.FromRgb(56, 189, 248), entries.ConvertAll(x => x.QuickSortMs))
+                }),
+            5 => (
+                "Rota Bulma: Yönetilen Bellek Tahsisi (Dijkstra vs. A* Search)",
+                "KB",
+                (IReadOnlyList<ChartSeries>)new ChartSeries[]
+                {
+                    new("Dijkstra (KB)", Color.FromRgb(56, 189, 248), entries.ConvertAll(x => (double)x.DijkstraMemoryKb)),
+                    new("A* Search (KB)", Color.FromRgb(168, 85, 247), entries.ConvertAll(x => (double)x.AStarMemoryKb))
+                }),
+            _ => (
+                "Sıralama ve Yükleme: Bellek Tahsisi (KB)",
+                "KB",
+                (IReadOnlyList<ChartSeries>)new ChartSeries[]
+                {
+                    new("Quick Sort (KB)", Color.FromRgb(56, 189, 248), entries.ConvertAll(x => (double)x.QuickSortMemoryKb)),
+                    new("Merge Sort (KB)", Color.FromRgb(34, 197, 94), entries.ConvertAll(x => (double)x.MergeSortMemoryKb)),
+                    new("0/1 Knapsack DP (KB)", Color.FromRgb(16, 185, 129), entries.ConvertAll(x => (double)x.KnapsackDpMemoryKb)),
+                    new("Greedy FFD (KB)", Color.FromRgb(249, 115, 22), entries.ConvertAll(x => (double)x.GreedyFfdMemoryKb))
+                })
+        };
+
+        ChartUpdated?.Invoke(title, unit, labels, series, visualMode);
     }
 
     private void RunInitialComparisonPreview()
     {
-        _dijkstraResult = DijkstraPathfinder.FindShortestPath(_grid, _grid.Start, _grid.Goal);
-        _aStarResult = AStarPathfinder.FindShortestPath(_grid, _grid.Start, _grid.Goal);
-        UpdateAlgorithmCard(_dijkstraResult, isAStar: false);
-        UpdateAlgorithmCard(_aStarResult, isAStar: true);
-        UpdateComparisonBanner(_dijkstraResult, _aStarResult);
+        PathResult dijkstraResult = DijkstraPathfinder.FindShortestPath(_grid, _grid.Start, _grid.Goal);
+        PathResult aStarResult = AStarPathfinder.FindShortestPath(_grid, _grid.Start, _grid.Goal);
+        UpdateAlgorithmCard(dijkstraResult, isAStar: false);
+        UpdateAlgorithmCard(aStarResult, isAStar: true);
+        UpdateComparisonBanner(dijkstraResult, aStarResult);
 
-        _animPrimary = _aStarResult;
-        _animSecondary = _dijkstraResult;
+        _animPrimary = aStarResult;
+        _animSecondary = dijkstraResult;
         _animPrimaryIsAStar = true;
-        _isComparisonMode = true;
-        _animVisitedPrimary = _aStarResult.VisitedOrder.Count;
-        _animVisitedSecondary = _dijkstraResult.VisitedOrder.Count;
-        _animPathPrimary = _aStarResult.Path.Count;
-        _animPathSecondary = _dijkstraResult.Path.Count;
-        _robotPathIndex = Math.Max(0, _aStarResult.Path.Count - 1);
+        _animVisitedPrimary = aStarResult.VisitedOrder.Count;
+        _animVisitedSecondary = dijkstraResult.VisitedOrder.Count;
+        _animPathPrimary = aStarResult.Path.Count;
+        _animPathSecondary = dijkstraResult.Path.Count;
+        _robotPathIndex = Math.Max(0, aStarResult.Path.Count - 1);
     }
 
     private void StartAnimation(PathResult primary, bool primaryIsAStar, PathResult? secondary)
@@ -875,7 +915,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _animPrimary = primary;
         _animSecondary = secondary;
         _animPrimaryIsAStar = primaryIsAStar;
-        _isComparisonMode = secondary is not null;
         _animVisitedPrimary = 0;
         _animVisitedSecondary = 0;
         _animPathPrimary = 0;
@@ -918,7 +957,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         _animTimer.Stop();
         _pausedBySectionSwitch = false;
-        if (!IsBenchmarkRunning) StatusBadge = _animPrimary.Found ? "Tamamlandı" : "Ulaşılamaz";
+        if (!IsBenchmarkRunning && StatusLevel != StatusSeverity.Success)
+        {
+            SetStatus(_animPrimary.Found ? "Tamamlandı" : "Ulaşılamaz", _animPrimary.Found ? StatusSeverity.Success : StatusSeverity.Error);
+        }
         SceneUpdated?.Invoke();
     }
 
@@ -945,6 +987,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         };
 
         bool anyChange = false;
+        bool hasSecondary = _animSecondary is not null;
 
         if (_animVisitedPrimary < _animPrimary.VisitedOrder.Count)
         {
@@ -952,14 +995,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
             anyChange = true;
         }
 
-        if (_isComparisonMode && _animSecondary is not null && _animVisitedSecondary < _animSecondary.VisitedOrder.Count)
+        if (hasSecondary && _animVisitedSecondary < _animSecondary!.VisitedOrder.Count)
         {
             _animVisitedSecondary = Math.Min(_animSecondary.VisitedOrder.Count, _animVisitedSecondary + visitStep);
             anyChange = true;
         }
 
         bool primaryVisitsDone = _animVisitedPrimary >= _animPrimary.VisitedOrder.Count;
-        bool secondaryVisitsDone = !_isComparisonMode || _animSecondary is null || _animVisitedSecondary >= _animSecondary.VisitedOrder.Count;
+        bool secondaryVisitsDone = !hasSecondary || _animVisitedSecondary >= _animSecondary!.VisitedOrder.Count;
 
         if (primaryVisitsDone && secondaryVisitsDone)
         {
@@ -970,7 +1013,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 _robotPathIndex = Math.Max(0, _animPathPrimary - 1);
                 anyChange = true;
             }
-            if (_isComparisonMode && _animSecondary is not null && _animPathSecondary < _animSecondary.Path.Count)
+            if (hasSecondary && _animPathSecondary < _animSecondary!.Path.Count)
             {
                 _animPathSecondary = Math.Min(_animSecondary.Path.Count, _animPathSecondary + pathStep);
                 anyChange = true;
@@ -983,13 +1026,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
 
         bool primaryPathDone = _animPathPrimary >= _animPrimary.Path.Count;
-        bool secondaryPathDone = !_isComparisonMode || _animSecondary is null || _animPathSecondary >= _animSecondary.Path.Count;
+        bool secondaryPathDone = !hasSecondary || _animPathSecondary >= _animSecondary!.Path.Count;
 
         if (!anyChange || (primaryVisitsDone && secondaryVisitsDone && primaryPathDone && secondaryPathDone))
         {
             _animTimer.Stop();
             _pausedBySectionSwitch = false;
-            if (!IsBenchmarkRunning) StatusBadge = _animPrimary.Found ? "Tamamlandı" : "Ulaşılamaz";
+            if (!IsBenchmarkRunning && StatusLevel != StatusSeverity.Success)
+            {
+                SetStatus(_animPrimary.Found ? "Tamamlandı" : "Ulaşılamaz", _animPrimary.Found ? StatusSeverity.Success : StatusSeverity.Error);
+            }
         }
     }
 
@@ -1021,41 +1067,56 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (!d.Found || !a.Found)
         {
             ComparisonBannerText = "Hedef hücreye geçilebilir bir koridor bulunamadı.";
+            ComparisonSeverity = StatusSeverity.Error;
             return;
         }
 
         double reduction = d.VisitedNodeCount > 0
             ? (d.VisitedNodeCount - a.VisitedNodeCount) * 100.0 / d.VisitedNodeCount
             : 0.0;
-        string costStatus = d.TotalCost == a.TotalCost ? "EŞİT (Optimal)" : "FARKLI";
-        ComparisonBannerText = $"Maliyet: {costStatus} ({a.TotalCost}) | A* Taranan Kare Tasarrufu: %{reduction:F1} ({d.VisitedNodeCount} -> {a.VisitedNodeCount})";
+        bool match = d.TotalCost == a.TotalCost;
+        string costStatus = match ? "Eşit (Optimal)" : "Farklı";
+        ComparisonBannerText = $"Maliyet: {costStatus} ({a.TotalCost}) • A* Kare Tasarrufu: %{reduction:F1} ({d.VisitedNodeCount:N0} → {a.VisitedNodeCount:N0})";
+        ComparisonSeverity = match ? StatusSeverity.Success : StatusSeverity.Warning;
     }
 
-    private void UpdateMergeSortSummary(SortResult res)
+    private void UpdateSortingSummary(SortResult mergeRes, SortResult quickRes)
     {
         MergeSortSummaryText =
-            $"Merge Sort Tamamlandı — {res.SortedItems.Length:N0} sipariş | Süre: {res.ElapsedMilliseconds:F3} ms | " +
-            $"Karşılaştırma: {res.Comparisons:N0} | Yazma: {res.MergeWrites:N0} | Bellek: {BytesToKb(res.AllocatedBytes):N0} KB";
+            $"{mergeRes.SortedItems.Length:N0} sipariş | " +
+            $"Merge Sort: {mergeRes.ElapsedMilliseconds:F3} ms ({mergeRes.Comparisons:N0} karş., {PackingHelpers.BytesToKb(mergeRes.AllocatedBytes)} KB) | " +
+            $"Quick Sort: {quickRes.ElapsedMilliseconds:F3} ms ({quickRes.Comparisons:N0} karş., {PackingHelpers.BytesToKb(quickRes.AllocatedBytes)} KB)";
+    }
+
+    private void ClearPackingSummaries()
+    {
+        DpResultSummary = "-";
+        GreedyDensitySummary = "-";
+        GreedyFfdSummary = "-";
+        DpFillPercent = 0;
+        GreedyDensityFillPercent = 0;
+        GreedyFfdFillPercent = 0;
+        FfdBinRows.ReplaceAll([]);
     }
 
     private void UpdatePackingCards(PackingResult dp, PackingResult density, PackingResult ffd)
     {
         DpResultSummary =
-            $"Toplam Öncelik: {dp.TotalPriority:N0} puan (OPTIMAL %0 kayıp)\n" +
-            $"Seçilen Ürün: {dp.SelectedItems.Count} adet | Doluluk: {dp.UsedCapacity}/{dp.BasketCapacity} (%{dp.FillPercentage:F1})\n" +
-            $"Süre: {dp.ElapsedMilliseconds:F3} ms | Bellek: {BytesToKb(dp.AllocatedBytes):N0} KB";
+            $"Öncelik: {dp.TotalPriority:N0} puan (Optimal %0 kayıp)\n" +
+            $"Ürün: {dp.SelectedItems.Count} adet • Doluluk: {dp.UsedCapacity}/{dp.BasketCapacity} (%{dp.FillPercentage:F1})\n" +
+            $"Süre: {dp.ElapsedMilliseconds:F3} ms • Bellek: {PackingHelpers.BytesToKb(dp.AllocatedBytes):N0} KB";
         DpFillPercent = dp.FillPercentage;
 
         GreedyDensitySummary =
-            $"Toplam Öncelik: {density.TotalPriority:N0} puan (Kayıp: %{density.OptimalityGapPercent:F2})\n" +
-            $"Seçilen Ürün: {density.SelectedItems.Count} adet | Doluluk: {density.UsedCapacity}/{density.BasketCapacity} (%{density.FillPercentage:F1})\n" +
-            $"Süre: {density.ElapsedMilliseconds:F3} ms | Bellek: {BytesToKb(density.AllocatedBytes):N0} KB";
+            $"Öncelik: {density.TotalPriority:N0} puan (Kayıp: %{density.OptimalityGapPercent:F2})\n" +
+            $"Ürün: {density.SelectedItems.Count} adet • Doluluk: {density.UsedCapacity}/{density.BasketCapacity} (%{density.FillPercentage:F1})\n" +
+            $"Süre: {density.ElapsedMilliseconds:F3} ms • Bellek: {PackingHelpers.BytesToKb(density.AllocatedBytes):N0} KB";
         GreedyDensityFillPercent = density.FillPercentage;
 
         GreedyFfdSummary =
-            $"1. Sepet Önceliği: {ffd.TotalPriority:N0} puan (Kayıp: %{ffd.OptimalityGapPercent:F2})\n" +
-            $"Toplam Sefer/Kutu: {ffd.AllBins.Count} kutu (Teorik Alt Sınır: {ffd.TheoreticalMinBins})\n" +
-            $"1. Kutu Doluluk: {ffd.UsedCapacity}/{ffd.BasketCapacity} (%{ffd.FillPercentage:F1}) | Süre: {ffd.ElapsedMilliseconds:F3} ms";
+            $"1. Kutu Puanı: {ffd.TotalPriority:N0} (Kayıp: %{ffd.OptimalityGapPercent:F2})\n" +
+            $"Toplam Kutu: {ffd.AllBins.Count} (Teorik Alt Sınır: {ffd.TheoreticalMinBins})\n" +
+            $"1. Kutu Doluluk: {ffd.UsedCapacity}/{ffd.BasketCapacity} (%{ffd.FillPercentage:F1}) • {ffd.ElapsedMilliseconds:F3} ms";
         GreedyFfdFillPercent = ffd.FillPercentage;
 
         int maxBinsToShow = Math.Min(12, ffd.AllBins.Count);
@@ -1065,7 +1126,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             BinContainer b = ffd.AllBins[i];
             binRows.Add(new BinDisplayItem
             {
-                Title = $"Sefer Kutusu #{b.BinIndex}",
+                Title = $"Kutu #{b.BinIndex}",
                 Detail = $"{b.Items.Count} ürün | {b.UsedCapacity}/{b.Capacity} (%{b.FillPercentage:F1}) | Puan: {b.TotalPriority}",
                 FillPercent = b.FillPercentage
             });
@@ -1075,7 +1136,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             binRows.Add(new BinDisplayItem
             {
-                Title = $"+ {ffd.AllBins.Count - maxBinsToShow} kutu daha...",
+                Title = $"+{ffd.AllBins.Count - maxBinsToShow} kutu",
                 Detail = $"Toplam {ffd.AllBins.Count} kutu kullanıldı",
                 FillPercent = 100
             });
@@ -1124,104 +1185,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 WeightKg = o.WeightKg,
                 VolumeDesi = o.VolumeDesi,
                 ShelfText = o.ShelfLocation.ToString(),
-                DpSelectedText = dp is null ? "-" : (dpIds.Contains(o.Id) ? "SEÇİLDİ" : "-"),
-                GreedyDensityText = density is null ? "-" : (densityIds.Contains(o.Id) ? "SEÇİLDİ" : "-"),
-                FfdBinText = ffd is null ? "-" : (ffdMap.TryGetValue(o.Id, out int binIdx) ? $"Kutu #{binIdx}" : "Sığmadı")
+                DpSelectedText = dp is null ? "-" : (dpIds.Contains(o.Id) ? "Seçildi" : "-"),
+                GreedyDensityText = density is null ? "-" : (densityIds.Contains(o.Id) ? "Seçildi" : "-"),
+                FfdBinText = ffd is null ? "-" : (ffdMap.TryGetValue(o.Id, out int binIdx) ? $"#{binIdx}" : "Sığmadı")
             });
         }
 
         OrderRows.ReplaceAll(rows);
     }
 
-    private static long BytesToKb(long bytes) => bytes <= 0 ? 0 : (bytes + 1023) / 1024;
-
-    private void InitializeComplexityRows()
+    private void SetStatus(string text, StatusSeverity severity)
     {
-        ComplexityRows.Clear();
-        ComplexityRows.Add(new ComplexityInfoRow
-        {
-            Algorithm = "Dijkstra",
-            Paradigm = "Graf / Açgözlü",
-            BestTime = "O((V + E) log V)",
-            AverageTime = "O((V + E) log V)",
-            WorstTime = "O((V + E) log V)",
-            SpaceComplexity = "O(V)",
-            Notes = "Hedefe yönelmez; tüm yönlere yayılır, negatif olmayan ağırlıklarda kesin optimaldir."
-        });
-        ComplexityRows.Add(new ComplexityInfoRow
-        {
-            Algorithm = "A* Search (Manhattan)",
-            Paradigm = "Graf + Sezgisel (Heuristic)",
-            BestTime = "O(d) (düz hat)",
-            AverageTime = "O(b^d) / O(E log V) altı",
-            WorstTime = "O((V + E) log V)",
-            SpaceComplexity = "O(V)",
-            Notes = "Admissible Manhattan sezgiseli ile aynı optimal maliyeti çok daha az kare tarayarak bulur."
-        });
-        ComplexityRows.Add(new ComplexityInfoRow
-        {
-            Algorithm = "0/1 Knapsack (DP)",
-            Paradigm = "Dinamik Programlama",
-            BestTime = "O(N · W)",
-            AverageTime = "O(N · W)",
-            WorstTime = "O(N · W)",
-            SpaceComplexity = "O(W + N·W/64)",
-            Notes = "Sözde-polinom zamanda tek sepet için kesin maksimum öncelik puanını garanti eder."
-        });
-        ComplexityRows.Add(new ComplexityInfoRow
-        {
-            Algorithm = "Greedy FFD Bin Packing",
-            Paradigm = "Açgözlü + Segment Tree",
-            BestTime = "O(N log N)",
-            AverageTime = "O(N log N + N log B)",
-            WorstTime = "O(N log N + N log B)",
-            SpaceComplexity = "O(N + B)",
-            Notes = "Max-Segment-Tree ile O(N log B) sürede tüm ürünleri en az kutuya yerleştirmeye çalışır."
-        });
-        ComplexityRows.Add(new ComplexityInfoRow
-        {
-            Algorithm = "Merge Sort",
-            Paradigm = "Böl ve Yönet (D&C)",
-            BestTime = "O(N log N)",
-            AverageTime = "O(N log N)",
-            WorstTime = "O(N log N)",
-            SpaceComplexity = "O(N)",
-            Notes = "Kararlıdır (stable); acil teslimat saatlerini en kötü durumda bile O(N log N)'de sıralar."
-        });
-        ComplexityRows.Add(new ComplexityInfoRow
-        {
-            Algorithm = "Greedy (Öncelik/Yük)",
-            Paradigm = "Açgözlü (Sezgisel)",
-            BestTime = "O(N log N)",
-            AverageTime = "O(N log N)",
-            WorstTime = "O(N log N)",
-            SpaceComplexity = "O(N)",
-            Notes = "Öncelik/yük yoğunluğuna göre sıralayıp sepete ekler; hızlıdır ancak 0/1 kısıtında optimal garanti etmez."
-        });
-        ComplexityRows.Add(new ComplexityInfoRow
-        {
-            Algorithm = "Çok Duraklı Tur Planlayıcı",
-            Paradigm = "Açgözlü En Yakın Komşu + Graf",
-            BestTime = "O(K² + K·(V+E) log V)",
-            AverageTime = "O(K² + K·(V+E) log V)",
-            WorstTime = "O(K² + K·(V+E) log V)",
-            SpaceComplexity = "O(V + K)",
-            Notes = "K raf durağını Manhattan yakınlığına göre sıralar; her ayak Dijkstra/A* ile optimal planlanır."
-        });
+        StatusBadge = text;
+        StatusLevel = severity;
     }
-
-    private bool SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value))
-        {
-            return false;
-        }
-
-        field = value;
-        OnPropertyChanged(propertyName);
-        return true;
-    }
-
-    private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }

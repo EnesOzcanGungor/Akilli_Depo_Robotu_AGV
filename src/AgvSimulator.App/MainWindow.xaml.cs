@@ -15,8 +15,9 @@ public partial class MainWindow : Window
         DataContext = _vm;
 
         _vm.SceneUpdated += SyncGridCanvas;
-        _vm.ChartUpdated += (title, unit, labels, series) => ChartCanvas.UpdateChart(title, unit, labels, series);
+        _vm.ChartUpdated += (title, unit, labels, series, mode) => ChartCanvas.UpdateChart(title, unit, labels, series, mode);
         GridCanvas.CellInteracted += _vm.HandleCanvasCellInteraction;
+        GridCanvas.CellHovered += _vm.HandleCanvasCellHover;
 
         Loaded += (_, _) =>
         {
