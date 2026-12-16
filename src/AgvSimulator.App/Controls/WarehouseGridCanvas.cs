@@ -13,30 +13,32 @@ namespace AgvSimulator.App.Controls;
 /// </summary>
 public sealed class WarehouseGridCanvas : FrameworkElement
 {
-    private static readonly SolidColorBrush BgBrush = Freeze(Color.FromRgb(15, 23, 42));
-    private static readonly SolidColorBrush EmptyCellBrush = Freeze(Color.FromRgb(30, 41, 59));
-    private static readonly SolidColorBrush ObstacleBrush = Freeze(Color.FromRgb(51, 65, 85));
-    private static readonly SolidColorBrush ObstacleInnerBrush = Freeze(Color.FromRgb(71, 85, 105));
-    private static readonly SolidColorBrush ShelfBrush = Freeze(Color.FromRgb(30, 58, 138));
+    private static readonly SolidColorBrush BgBrush = Freeze(Color.FromRgb(17, 22, 29));
+    private static readonly SolidColorBrush EmptyCellBrush = Freeze(Color.FromRgb(27, 34, 44));
+    private static readonly SolidColorBrush ObstacleBrush = Freeze(Color.FromRgb(51, 62, 77));
+    private static readonly SolidColorBrush ObstacleInnerBrush = Freeze(Color.FromRgb(68, 82, 100));
+    private static readonly SolidColorBrush ShelfBrush = Freeze(Color.FromRgb(30, 58, 95));
     private static readonly SolidColorBrush ShelfAccentBrush = Freeze(Color.FromRgb(96, 165, 250));
-    private static readonly SolidColorBrush SlowZoneBrush = Freeze(Color.FromRgb(113, 63, 18));
-    private static readonly SolidColorBrush CongestedZoneBrush = Freeze(Color.FromRgb(124, 45, 18));
-    private static readonly SolidColorBrush StartBrush = Freeze(Color.FromRgb(16, 185, 129));
-    private static readonly SolidColorBrush GoalBrush = Freeze(Color.FromRgb(239, 68, 68));
+    private static readonly SolidColorBrush SlowZoneBrush = Freeze(Color.FromRgb(92, 67, 28));
+    private static readonly SolidColorBrush CongestedZoneBrush = Freeze(Color.FromRgb(107, 44, 27));
+    private static readonly SolidColorBrush StartBrush = Freeze(Color.FromRgb(21, 128, 61));
+    private static readonly SolidColorBrush GoalBrush = Freeze(Color.FromRgb(185, 28, 28));
 
-    private static readonly SolidColorBrush DijkstraVisitBrush = Freeze(Color.FromArgb(110, 56, 189, 248));
-    private static readonly SolidColorBrush AStarVisitBrush = Freeze(Color.FromArgb(130, 192, 132, 252));
+    private static readonly SolidColorBrush DijkstraVisitBrush = Freeze(Color.FromArgb(105, 56, 189, 248));
+    private static readonly SolidColorBrush AStarVisitBrush = Freeze(Color.FromArgb(128, 192, 132, 252));
     private static readonly SolidColorBrush PathLineBrush = Freeze(Color.FromRgb(34, 197, 94));
-    private static readonly SolidColorBrush SecondaryPathLineBrush = Freeze(Color.FromArgb(180, 56, 189, 248));
+    private static readonly SolidColorBrush SecondaryPathLineBrush = Freeze(Color.FromArgb(175, 56, 189, 248));
     private static readonly SolidColorBrush TargetShelfRingBrush = Freeze(Color.FromRgb(250, 204, 21));
+    private static readonly SolidColorBrush TargetPillBgBrush = Freeze(Color.FromArgb(228, 17, 22, 29));
     private static readonly SolidColorBrush RobotBodyBrush = Freeze(Color.FromRgb(249, 115, 22));
     private static readonly SolidColorBrush RobotCoreBrush = Freeze(Color.FromRgb(255, 255, 255));
     private static readonly SolidColorBrush TextLightBrush = Freeze(Color.FromRgb(248, 250, 252));
     private static readonly SolidColorBrush TextWarmBrush = Freeze(Color.FromRgb(253, 224, 71));
 
-    private static readonly Pen GridLinePen = FreezePen(Color.FromRgb(22, 30, 46), 1.0);
+    private static readonly Pen GridLinePen = FreezePen(Color.FromRgb(20, 26, 35), 1.0);
     private static readonly Pen ShelfAccentPen = new Pen(ShelfAccentBrush, 1.2).FrozenCopy();
-    private static readonly Pen TargetShelfPen = FreezePen(Color.FromRgb(250, 204, 21), 2.2);
+    private static readonly Pen TargetShelfPen = FreezePen(Color.FromRgb(250, 204, 21), 2.0);
+    private static readonly Pen HoverCellPen = FreezePen(Color.FromArgb(215, 241, 245, 249), 1.5);
     private static readonly Pen RobotRingPen = FreezePen(Color.FromArgb(170, 251, 146, 60), 2.0);
 
     private static readonly Typeface UiTypeface = new("Segoe UI");
@@ -53,9 +55,26 @@ public sealed class WarehouseGridCanvas : FrameworkElement
     private Pen? _cachedPrimaryPathPen;
     private Pen? _cachedSecondaryPathPen;
 
+    private PathResult? _cachedPrimaryGeoResult;
+    private int _cachedPrimaryGeoCount = -1;
+    private double _cachedPrimaryGeoCellSize = -1;
+    private StreamGeometry? _cachedPrimaryGeo;
+
+    private PathResult? _cachedSecondaryGeoResult;
+    private int _cachedSecondaryGeoCount = -1;
+    private double _cachedSecondaryGeoCellSize = -1;
+    private StreamGeometry? _cachedSecondaryGeo;
+
+    private DrawingGroup? _cachedShelvesGroup;
+    private IReadOnlyList<GridCoordinate>? _cachedShelvesRef;
+    private double _cachedShelvesCellSize = -1;
+    private double _cachedShelvesW = -1;
+    private double _cachedShelvesH = -1;
+
     private bool _isPainting;
     private bool _isRightErase;
     private GridCoordinate? _lastPaintedCell;
+    private GridCoordinate? _hoveredCell;
 
     public WarehouseGrid? Grid { get; private set; }
     public PathResult? PrimaryResult { get; private set; }
@@ -69,11 +88,11 @@ public sealed class WarehouseGridCanvas : FrameworkElement
     public IReadOnlyList<GridCoordinate> TargetShelves { get; private set; } = [];
 
     public event Action<GridCoordinate, bool>? CellInteracted;
+    public event Action<GridCoordinate?>? CellHovered;
 
     public WarehouseGridCanvas()
     {
         ClipToBounds = true;
-        Cursor = Cursors.Hand;
     }
 
     public void UpdateScene(
@@ -124,10 +143,46 @@ public sealed class WarehouseGridCanvas : FrameworkElement
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        Point pt = e.GetPosition(this);
+        GridCoordinate? nextHover = TryGetCellAt(pt);
+        Cursor = nextHover.HasValue ? Cursors.Hand : Cursors.Arrow;
+
+        if (nextHover != _hoveredCell)
+        {
+            _hoveredCell = nextHover;
+            CellHovered?.Invoke(nextHover);
+            InvalidateVisual();
+        }
+
         if (_isPainting)
         {
-            TryEmitCellAt(e.GetPosition(this), isErase: _isRightErase);
+            TryEmitCellAt(pt, isErase: _isRightErase);
         }
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        if (_hoveredCell.HasValue)
+        {
+            _hoveredCell = null;
+            CellHovered?.Invoke(null);
+            InvalidateVisual();
+        }
+    }
+
+    private GridCoordinate? TryGetCellAt(Point point)
+    {
+        if (Grid is null || ActualWidth <= 0 || ActualHeight <= 0)
+        {
+            return null;
+        }
+
+        (double offsetX, double offsetY, double cellSize) = ComputeLayout(Grid);
+        int col = (int)Math.Floor((point.X - offsetX) / cellSize);
+        int row = (int)Math.Floor((point.Y - offsetY) / cellSize);
+        var coord = new GridCoordinate(row, col);
+        return Grid.InBounds(coord) ? coord : null;
     }
 
     protected override void OnMouseUp(MouseButtonEventArgs e)
@@ -219,36 +274,42 @@ public sealed class WarehouseGridCanvas : FrameworkElement
             }
         }
 
-        // 4. Hedef raflar (tam turda uğranacak ürünler)
-        for (int i = 0; i < TargetShelves.Count; i++)
+        // 4. Hedef raflar (önbelleklenmiş katman)
+        EnsureTargetShelvesCache(offsetX, offsetY, cellSize, dpi);
+        if (_cachedShelvesGroup is not null)
         {
-            GridCoordinate shelf = TargetShelves[i];
-            var rect = new Rect(offsetX + shelf.Col * cellSize + 1.5, offsetY + shelf.Row * cellSize + 1.5,
-                Math.Max(2, cellSize - 3), Math.Max(2, cellSize - 3));
-            dc.DrawRectangle(null, TargetShelfPen, rect);
-
-            if (cellSize >= 14)
-            {
-                DrawCenteredLabel(dc, (i + 1).ToString(CultureInfo.InvariantCulture), rect,
-                    Math.Max(8, cellSize * 0.42), TargetShelfRingBrush, dpi, bold: true);
-            }
+            dc.DrawDrawing(_cachedShelvesGroup);
         }
 
         EnsurePathPens(cellSize);
 
-        // 5. İkincil rota çizgisi (kıyaslama modunda)
+        // 5. İkincil rota çizgisi (kıyaslama modunda, önbellekli StreamGeometry)
         if (SecondaryResult is not null && SecondaryPathCount > 1 && _cachedSecondaryPathPen is not null)
         {
-            DrawPathPolyline(dc, SecondaryResult.Path, SecondaryPathCount, offsetX, offsetY, cellSize, _cachedSecondaryPathPen);
+            StreamGeometry? secGeo = GetOrBuildPathGeometry(
+                SecondaryResult, SecondaryPathCount, offsetX, offsetY, cellSize,
+                ref _cachedSecondaryGeoResult, ref _cachedSecondaryGeoCount, ref _cachedSecondaryGeoCellSize, ref _cachedSecondaryGeo);
+            if (secGeo is not null) dc.DrawGeometry(null, _cachedSecondaryPathPen, secGeo);
         }
 
-        // 6. Birincil en kısa yol çizgisi
+        // 6. Birincil en kısa yol çizgisi (önbellekli StreamGeometry)
         if (PrimaryResult is not null && PrimaryPathCount > 1 && _cachedPrimaryPathPen is not null)
         {
-            DrawPathPolyline(dc, PrimaryResult.Path, PrimaryPathCount, offsetX, offsetY, cellSize, _cachedPrimaryPathPen);
+            StreamGeometry? priGeo = GetOrBuildPathGeometry(
+                PrimaryResult, PrimaryPathCount, offsetX, offsetY, cellSize,
+                ref _cachedPrimaryGeoResult, ref _cachedPrimaryGeoCount, ref _cachedPrimaryGeoCellSize, ref _cachedPrimaryGeo);
+            if (priGeo is not null) dc.DrawGeometry(null, _cachedPrimaryPathPen, priGeo);
         }
 
-        // 7. Hareketli AGV Robotu
+        // 7. Fare vurgusu
+        if (_hoveredCell is GridCoordinate hov && Grid.InBounds(hov))
+        {
+            dc.DrawRectangle(null, HoverCellPen,
+                new Rect(offsetX + hov.Col * cellSize + 0.75, offsetY + hov.Row * cellSize + 0.75,
+                    Math.Max(1, cellSize - 1.5), Math.Max(1, cellSize - 1.5)));
+        }
+
+        // 8. Hareketli AGV Robotu
         if (CurrentRobotPosition is GridCoordinate robot)
         {
             var center = new Point(
@@ -363,33 +424,94 @@ public sealed class WarehouseGridCanvas : FrameworkElement
     private bool IsEndpoint(GridCoordinate coord) =>
         Grid is not null && (coord == Grid.Start || coord == Grid.Goal);
 
-    private static void DrawPathPolyline(
-        DrawingContext dc,
-        IReadOnlyList<GridCoordinate> path,
+    private void EnsureTargetShelvesCache(double offsetX, double offsetY, double cellSize, double dpi)
+    {
+        if (_cachedShelvesGroup is not null
+            && ReferenceEquals(_cachedShelvesRef, TargetShelves)
+            && Math.Abs(_cachedShelvesCellSize - cellSize) < 0.01
+            && Math.Abs(_cachedShelvesW - ActualWidth) < 0.01
+            && Math.Abs(_cachedShelvesH - ActualHeight) < 0.01)
+        {
+            return;
+        }
+
+        if (TargetShelves.Count == 0)
+        {
+            _cachedShelvesGroup = null;
+            _cachedShelvesRef = TargetShelves;
+            return;
+        }
+
+        var dg = new DrawingGroup();
+        using (DrawingContext sdc = dg.Open())
+        {
+            for (int i = 0; i < TargetShelves.Count; i++)
+            {
+                GridCoordinate shelf = TargetShelves[i];
+                var rect = new Rect(offsetX + shelf.Col * cellSize + 1.5, offsetY + shelf.Row * cellSize + 1.5,
+                    Math.Max(2, cellSize - 3), Math.Max(2, cellSize - 3));
+                sdc.DrawRectangle(null, TargetShelfPen, rect);
+
+                if (cellSize >= 13)
+                {
+                    var center = new Point(rect.X + rect.Width * 0.5, rect.Y + rect.Height * 0.5);
+                    double r = Math.Max(5.5, cellSize * 0.34);
+                    sdc.DrawEllipse(TargetPillBgBrush, null, center, r, r);
+                    DrawCenteredLabel(sdc, (i + 1).ToString(CultureInfo.InvariantCulture), rect,
+                        Math.Max(8, cellSize * 0.38), TargetShelfRingBrush, dpi, bold: true);
+                }
+            }
+        }
+        dg.Freeze();
+        _cachedShelvesGroup = dg;
+        _cachedShelvesRef = TargetShelves;
+        _cachedShelvesCellSize = cellSize;
+        _cachedShelvesW = ActualWidth;
+        _cachedShelvesH = ActualHeight;
+    }
+
+    private static StreamGeometry? GetOrBuildPathGeometry(
+        PathResult result,
         int count,
         double offsetX,
         double offsetY,
         double cellSize,
-        Pen pen)
+        ref PathResult? cachedResult,
+        ref int cachedCount,
+        ref double cachedCellSize,
+        ref StreamGeometry? cachedGeo)
     {
-        int limit = Math.Min(count, path.Count);
+        int limit = Math.Min(count, result.Path.Count);
         if (limit < 2)
         {
-            return;
+            return null;
+        }
+
+        if (cachedGeo is not null
+            && ReferenceEquals(cachedResult, result)
+            && cachedCount == limit
+            && Math.Abs(cachedCellSize - cellSize) < 0.01)
+        {
+            return cachedGeo;
         }
 
         var geometry = new StreamGeometry();
         using (StreamGeometryContext ctx = geometry.Open())
         {
-            Point first = CellCenter(path[0], offsetX, offsetY, cellSize);
+            Point first = CellCenter(result.Path[0], offsetX, offsetY, cellSize);
             ctx.BeginFigure(first, isFilled: false, isClosed: false);
             for (int i = 1; i < limit; i++)
             {
-                ctx.LineTo(CellCenter(path[i], offsetX, offsetY, cellSize), isStroked: true, isSmoothJoin: true);
+                ctx.LineTo(CellCenter(result.Path[i], offsetX, offsetY, cellSize), isStroked: true, isSmoothJoin: true);
             }
         }
         geometry.Freeze();
-        dc.DrawGeometry(null, pen, geometry);
+
+        cachedResult = result;
+        cachedCount = limit;
+        cachedCellSize = cellSize;
+        cachedGeo = geometry;
+        return geometry;
     }
 
     private static Point CellCenter(GridCoordinate coord, double offsetX, double offsetY, double cellSize) =>
