@@ -104,6 +104,17 @@ RunTest("MergeSortEngine: Boş, tekil, ters sıralı, kararlılık ve 10.000 ras
             || (p.DeadlineMinutes == c.DeadlineMinutes && p.PriorityScore == c.PriorityScore && p.Id <= c.Id);
         Assert(validOrder, $"Sıra bozuldu index {i}");
     }
+
+    // QuickSortEngine doğruluk ve MergeSort ile birebir eşdeğerlik doğrulaması
+    SortResult quickEmpty = QuickSortEngine.SortOrdersByDeadline([]);
+    Assert(quickEmpty.SortedItems.Length == 0, "QuickSort boş dizi sonucu boş olmalı.");
+    SortResult quickMany = QuickSortEngine.SortOrdersByDeadline(many);
+    Assert(quickMany.SortedItems.Length == manyRes.SortedItems.Length, "QuickSort 10.000 uzunluğu korumalı.");
+    for (int i = 0; i < manyRes.SortedItems.Length; i++)
+    {
+        Assert(quickMany.SortedItems[i].Id == manyRes.SortedItems[i].Id,
+            $"QuickSort vs MergeSort çıktı farkı index={i}");
+    }
 });
 
 // 3. Dijkstra vs A* Search Optimalite ve Yol Geçerliliği Testleri
@@ -193,6 +204,23 @@ RunTest("MultiStopTourPlanner: Çok duraklı tam AGV sipariş turu eşitliği", 
     PathResult unreachTour = MultiStopTourPlanner.PlanFullTour(unreachGrid, [unreachOrder], useAStar: true);
     Assert(!unreachTour.Found && unreachTour.Path.Count == 0 && unreachTour.PathStepCount == 0,
         "Ulaşılamayan rafta Found=false ve Path boş dönmeli.");
+
+    // Held-Karp DP vs Manhattan Nearest Neighbor: Duvarlı haritada Held-Karp daha düşük toplam tur maliyeti bulmalı
+    var wallTourGrid = new WarehouseGrid(9, 11);
+    wallTourGrid.SetEndpoints(new GridCoordinate(4, 1), new GridCoordinate(4, 9));
+    // Raf A (2, 2): Manhattan'da Start(4,1)'e uzaklığı 3 (en yakın), ancak duvar (r=3, c=1..7) yüzünden etrafından dolaşmak zorunda
+    for (int c = 1; c <= 7; c++) wallTourGrid.SetCell(3, c, CellType.Obstacle);
+    wallTourGrid.SetCell(2, 2, CellType.Shelf);
+    wallTourGrid.SetCell(6, 3, CellType.Shelf);
+    var hkItems = new List<OrderItem>
+    {
+        new() { Id = 1, WeightKg = 1, PriorityScore = 10, ShelfLocation = new GridCoordinate(2, 2) },
+        new() { Id = 2, WeightKg = 1, PriorityScore = 10, ShelfLocation = new GridCoordinate(6, 3) }
+    };
+    PathResult nnTour = MultiStopTourPlanner.PlanFullTour(wallTourGrid, hkItems, useAStar: true, useHeldKarp: false);
+    PathResult hkTour = MultiStopTourPlanner.PlanFullTour(wallTourGrid, hkItems, useAStar: true, useHeldKarp: true);
+    Assert(nnTour.Found && hkTour.Found && hkTour.TotalCost <= nnTour.TotalCost,
+        $"Held-Karp tur maliyeti En Yakın Komşu'dan büyük olamaz (HK={hkTour.TotalCost}, NN={nnTour.TotalCost}).");
 });
 
 // 4. Knapsack DP vs Greedy / FFD Testleri
@@ -298,7 +326,7 @@ RunTest("BenchmarkRunner: 100, 1.000, 5.000, 10.000 ve 50.000 ölçekleri ve CSV
         Assert(e.MergeSortMemoryKb >= 0 && e.KnapsackDpMemoryKb >= 0 && e.DijkstraMemoryKb >= 0 && e.AStarMemoryKb >= 0,
             $"Ölçek {e.ScaleN} bellek ölçümü negatif olamaz.");
         Console.WriteLine(
-            $"   -> N={e.ScaleN,6:N0} | Merge={e.MergeSortMs,6:F2}ms ({e.MergeSortMemoryKb}KB) | DP={e.KnapsackDpMs,6:F2}ms ({e.KnapsackDpMemoryKb}KB) | " +
+            $"   -> N={e.ScaleN,6:N0} | Merge={e.MergeSortMs,6:F2}ms ({e.MergeSortMemoryKb}KB) | Quick={e.QuickSortMs,6:F2}ms ({e.QuickSortMemoryKb}KB) | DP={e.KnapsackDpMs,6:F2}ms ({e.KnapsackDpMemoryKb}KB) | " +
             $"GreedyGap=%{e.GreedyDensityGapPercent,5:F2} | FFD={e.GreedyFfdTotalBins,5:N0} kutu | " +
             $"Dijkstra={e.DijkstraVisitedNodes,6:N0} ({e.DijkstraMs:F2}ms,{e.DijkstraMemoryKb}KB) vs A*={e.AStarVisitedNodes,6:N0} ({e.AStarMs:F2}ms,{e.AStarMemoryKb}KB) (%{e.AStarNodeReductionPercent:F1} tasarruf)");
     }
@@ -309,8 +337,8 @@ RunTest("BenchmarkRunner: 100, 1.000, 5.000, 10.000 ve 50.000 ölçekleri ve CSV
         BenchmarkRunner.ExportToCsv(report, tempCsv);
         string[] lines = File.ReadAllLines(tempCsv);
         Assert(lines.Length == 6, $"CSV 1 başlık + 5 veri satırı olmalı (gelen={lines.Length}).");
-        Assert(lines[0].Contains("MergeSort_KB") && lines[0].Contains("KnapsackDP_KB") && lines[0].Contains("Dijkstra_KB") && lines[0].Contains("AStar_KB"),
-            "CSV başlığı bellek (KB) sütunlarını içermeli.");
+        Assert(lines[0].Contains("MergeSort_KB") && lines[0].Contains("QuickSort_ms") && lines[0].Contains("Kapasite") && lines[0].Contains("Kisit_Modu") && lines[0].Contains("MergeSort_Yazma") && lines[0].Contains("Dijkstra_KB") && lines[0].Contains("AStar_KB"),
+            "CSV başlığı sıralama, kapasite ve bellek (KB) sütunlarını içermeli.");
         Console.WriteLine("   -> CSV_HEADER: " + lines[0]);
         for (int idx = 1; idx < lines.Length; idx++)
         {
@@ -334,6 +362,31 @@ RunTest("BenchmarkRunner: 100, 1.000, 5.000, 10.000 ve 50.000 ölçekleri ve CSV
     try { BenchmarkRunner.ExportToCsv(null!, tempCsv); }
     catch (ArgumentNullException) { threwNullReport = true; }
     Assert(threwNullReport, "Null BenchmarkReport ile ExportToCsv ArgumentNullException fırlatmalı.");
+
+    // Sınır ve taşma korumaları (RED -> GREEN)
+    var extremeItem = new OrderItem { Id = 1, WeightKg = int.MaxValue, VolumeDesi = int.MaxValue, PriorityScore = 10 };
+    Assert(extremeItem.GetCapacityCost(CapacityMode.CombinedUnit) == int.MaxValue,
+        $"CombinedUnit büyük girdide taşmamalı (gelen={extremeItem.GetCapacityCost(CapacityMode.CombinedUnit)}).");
+
+    bool threwHugeCap = false;
+    try { KnapsackDpSolver.SolveSingleBasket(report.Entries.Count > 0 ? DatasetGenerator.CreateOrders(10) : [], int.MaxValue, CapacityMode.WeightKg); }
+    catch (ArgumentOutOfRangeException) { threwHugeCap = true; }
+    Assert(threwHugeCap, "Aşırı DP kapasitesi ArgumentOutOfRangeException fırlatmalı.");
+
+    var versionGrid = new WarehouseGrid(5, 5);
+    int v0 = versionGrid.Version;
+    versionGrid.SetCell(2, 2, CellType.Empty);
+    Assert(versionGrid.Version == v0, "Aynı hücre tipi atanınca WarehouseGrid.Version artmamalı.");
+
+    bool threwEmptyPath = false;
+    try { BenchmarkRunner.ExportToCsv(report, "   "); }
+    catch (ArgumentException) { threwEmptyPath = true; }
+    Assert(threwEmptyPath, "Boş CSV dosya yolu ArgumentException fırlatmalı.");
+
+    bool threwNegBench = false;
+    try { BenchmarkRunner.RunAllScales(-1, CapacityMode.WeightKg); }
+    catch (ArgumentOutOfRangeException) { threwNegBench = true; }
+    Assert(threwNegBench, "Negatif BenchmarkRunner kapasitesi ArgumentOutOfRangeException fırlatmalı.");
 });
 
 Console.WriteLine();
